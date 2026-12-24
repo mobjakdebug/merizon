@@ -3,6 +3,13 @@
   "merizon.key.zoom": "Zoom",
   "merizon.key.minimap": "Toggle minimap",
 
+  "merizon.category.combat": "Combat",
+  "merizon.category.player": "Player",
+  "merizon.category.movement": "Movement",
+  "merizon.category.render": "Render",
+  "merizon.category.world": "World",
+  "merizon.category.misc": "Misc",
+
   "merizon.setting.zoom.enabled": "Zoom",
   "merizon.setting.zoom.enabled.tooltip": "Enable the Zoom module. Hold or toggle the Zoom key to zoom the field of view.",
   "merizon.setting.zoom.factor": "Zoom factor",

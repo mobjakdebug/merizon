@@ -7,6 +7,7 @@
 
 pub mod commands;
 pub mod config;
+pub mod core;
 pub mod fog;
 pub mod minimap;
 pub mod utility_modules;

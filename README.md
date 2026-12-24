@@ -28,7 +28,14 @@ See [PORTING.md](PORTING.md) for the current scope and the next porting work.
 - **Keybinds** — `C` zooms, `M` toggles the minimap (both rebindable in
   Options > Controls under Merizon).
 - **Client commands** — `/merizon` and `/merizon help` show usage; the commands
-  toggle or configure modules without opening the settings screen.
+  toggle or configure modules without opening the settings screen. `/merizon
+  modules` lists the module catalog, and `/merizon module <id> on|off` toggles
+  any catalogued module.
+
+The module catalog in `mod/src/core.rs` is Merizon's core registry. It gives
+modules stable IDs, categories, metadata, and a single link to their persisted
+enabled setting. Horizon supplies hook dispatch and setting persistence; future
+Merizon menus and configuration tools will read this same registry.
 
 ## Build
 

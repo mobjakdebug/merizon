@@ -4,13 +4,15 @@ use mod_api::{ClientHost, Command, CommandEvent, Flow, RegisterClientCommandsEve
 
 use crate::config;
 
-const USAGE: &str = "Merizon: /merizon status | zoom on|off | zoom set <1-16> | minimap on|off | fog on|off | camera on|off";
+const USAGE: &str = "Merizon: /merizon status | module <id> on|off | zoom set <1-16>";
 
 pub fn register(event: &mut RegisterClientCommandsEvent<'_>) {
     for usage in [
         "merizon",
         "merizon status",
         "merizon help",
+        "merizon modules",
+        "merizon module <id:word> <state:word>",
         "merizon zoom on",
         "merizon zoom off",
         "merizon zoom set <factor:number>",
@@ -78,6 +80,50 @@ fn status(host: &dyn ClientHost) -> String {
         "Merizon {} - zoom: {zoom} | minimap: {minimap} | fog: {fog} | camera: {camera}",
         crate::VERSION
     )
+}
+
+fn module_command(
+    host: &mut dyn ClientHost,
+    id: Option<&str>,
+    value: Option<&str>,
+    extra: Option<&str>,
+) {
+    if extra.is_some() {
+        reply(host, USAGE);
+        return;
+    }
+    let Some(id) = id else {
+        reply(host, "Usage: /merizon module <id> on|off");
+        return;
+    };
+    let Some(module) = crate::core::get(id) else {
+        reply(
+            host,
+            format!("Unknown module {id:?}. Use /merizon modules to list module ids."),
+        );
+        return;
+    };
+    let Some(on) = value.and_then(switch) else {
+        reply(host, "Usage: /merizon module <id> on|off");
+        return;
+    };
+    crate::core::set_enabled(host, id, on);
+    reply(host, format!("Merizon {} {}", module.label, state(on)));
+}
+
+fn modules(host: &dyn ClientHost) -> String {
+    let entries = crate::core::MODULES
+        .iter()
+        .map(|module| {
+            format!(
+                "{}:{}",
+                module.id,
+                state(crate::core::enabled(host, module.id).unwrap_or(false))
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" | ");
+    format!("Merizon modules: {entries}")
 }
 
 fn toggle_setting(
@@ -157,6 +203,11 @@ pub fn handle(host: &mut dyn ClientHost, event: &mut CommandEvent<'_>) -> Flow {
             reply(host, line);
         }
         Some("help") if second.is_none() => reply(host, USAGE),
+        Some("modules") if second.is_none() => {
+            let line = modules(host);
+            reply(host, line);
+        }
+        Some("module") => module_command(host, second, third, words.next()),
         Some("zoom") => zoom_command(host, second, third, words.next()),
         Some("minimap") => toggle_setting(host, config::MINIMAP_ENABLED, "minimap", second, third),
         Some("fog") => toggle_setting(host, config::FOG_ENABLED, "fog clearing", second, third),

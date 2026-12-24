@@ -26,12 +26,21 @@ Fabric replacement.
 | UI | `/merizon` commands | `register_client_commands`, `command` | Status, toggles, zoom factor |
 | Input | Keybinds | `register` key mappings, `client_tick_post` | Zoom and minimap toggles |
 
+## Core architecture
+
+`mod/src/core.rs` is the canonical catalog for Merizon modules. Each entry has a
+stable id, a Meteor-style category, and the Horizon setting that stores its
+enabled state. `/merizon modules` lists these entries and `/merizon module
+<id> on|off` changes their state. Hook dispatch and settings persistence remain
+provided by Horizon; the catalog is the shared foundation for future module
+menus and configuration management.
+
 ## Remaining coverage
 
 The upstream registry snapshot is in [`METEOR.md`](METEOR.md): 169 registrations
-at the recorded Meteor commit. The table above covers seven Meteor modules
+at the recorded Meteor commit. The table above covers ten Meteor modules
 (AutoJump, AutoWalk, AutoClicker, FastUse, Sprint, Rotation, Timer, TimeChanger,
-WeatherChanger, plus Zoom) and several Horizon-native extras; the other 159
+WeatherChanger, and Zoom) and several Horizon-native extras; the other 159
 registered Meteor modules are not
 implemented. AutoJump's LowHop variant and fullbright are also not implemented.
 The registry file includes two optional Baritone integrations; those require a

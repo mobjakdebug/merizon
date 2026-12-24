@@ -251,6 +251,7 @@ pub fn register(reg: &mut dyn Registrar) {
     for spec in specs {
         let _ = reg.register_setting(spec);
     }
+    crate::core::register_categories(reg);
 
     for key in [
         KeyRegistration::new(KEY_ZOOM, "key.keyboard.c")
