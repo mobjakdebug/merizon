@@ -10,17 +10,34 @@ Fabric replacement.
 | Area | Merizon module | Horizon hook(s) | Notes |
 | --- | --- | --- | --- |
 | Render | Zoom | `zoom` | Hold/toggle zoom, factor, smoothing, turn speed |
-| Render | Minimap | `minimap` | Native Horizon minimap settings |
-| Render | Clear fog | `render_fog` | Moves fog boundaries past the configured distance |
+| Render | Minimap | `minimap` | Native Horizon minimap settings; this is Horizon-native and not one of Meteor's 169 registrations |
+| Render | Clear fog | `render_fog` | Moves fog boundaries past the configured distance; Meteor's broader NoRender behavior is still missing |
 | Render/Player | Camera distance | `camera_distance` | Optional third-person distance override |
+| Player | Rotation | `client_tick_post`, local rotation writes | Simple and smart yaw/pitch locks |
+| Movement | AutoJump | `movement_input` | Always, walking, or sprinting conditions; vanilla jump physics |
+| Movement | AutoWalk | `movement_input` | Simple directional walking; Smart mode needs Baritone and is unavailable |
+| Movement | Sprint | `movement_input` | Requests sprint through vanilla eligibility; optional stationary request |
+| Player | AutoClicker | `client_tick_post`, `client_click_input` | Press/hold input modes and independent delays; screen behavior and module lifecycle are simplified |
+| Player | FastUse | `client_click_input` | All-item use cooldown; Meteor's selected-item mode is not implemented |
+| World | Timer | `tick_target_millis` | Client tick speed only; does not change server tick rate |
+| Render | TimeChanger | `sky_environment` | Changes client sky time only |
+| Render | WeatherChanger | `sky_environment` | Changes client sky rain/thunder only |
+| Render | Night vision no flicker | `night_vision_scale` | Removes night vision flicker while that effect is active; this is not fullbright |
 | UI | `/merizon` commands | `register_client_commands`, `command` | Status, toggles, zoom factor |
 | Input | Keybinds | `register` key mappings, `client_tick_post` | Zoom and minimap toggles |
 
-## Next porting work
+## Remaining coverage
 
-The remaining Meteor modules need separate implementations and, in several
-cases, new Horizon host hooks or client services that do not exist today.
-Prioritised next work:
+The upstream registry snapshot is in [`METEOR.md`](METEOR.md): 169 registrations
+at the recorded Meteor commit. The table above covers seven Meteor modules
+(AutoJump, AutoWalk, AutoClicker, FastUse, Sprint, Rotation, Timer, TimeChanger,
+WeatherChanger, plus Zoom) and several Horizon-native extras; the other 159
+registered Meteor modules are not
+implemented. AutoJump's LowHop variant and fullbright are also not implemented.
+The registry file includes two optional Baritone integrations; those require a
+separate pathing integration and are not present in Horizon's API.
+
+Next work is grouped by shared hooks and host capabilities:
 
 1. **Combat/player automation:** reach, auto-tool, auto-eat, auto-respawn,
    rotation and inventory helpers. These require careful hook-by-hook parity and

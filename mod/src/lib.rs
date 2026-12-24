@@ -1,24 +1,27 @@
 //! Merizon: a Horizon-native utility mod.
 //!
 //! Merizon is a Rust client mod for Horizon's typed mod API. It starts with a
-//! small set of self-contained utility modules: hold-to-zoom, a configurable
-//! minimap, clear fog, and third-person camera distance.
+//! Meteor-inspired movement, player, render, and world utilities, alongside
+//! Horizon-native minimap and fog controls.
 #![deny(unsafe_code)]
 
 pub mod commands;
 pub mod config;
 pub mod fog;
 pub mod minimap;
+pub mod utility_modules;
 pub mod zoom;
 
 use mod_api::{
-    CameraDistanceEvent, ClientHost, ClientTickPostEvent, CommandEvent, Flow, Hooks, Minimap,
-    MinimapEvent, ModEntry, RegisterClientCommandsEvent, Registrar, RegistrationContext,
-    RenderFogEvent, SettingChangedEvent, Side, Text, Zoom, ZoomEvent,
+    CameraDistanceEvent, ClientClickInputEvent, ClientHost, ClientTickPostEvent, CommandEvent,
+    Flow, Hooks, Minimap, MinimapEvent, ModEntry, MovementInputEvent, NightVisionScaleEvent,
+    RegisterClientCommandsEvent, Registrar, RegistrationContext, RenderFogEvent,
+    SettingChangedEvent, Side, SkyEnvironmentEvent, Text, TickTargetMillisEvent, Zoom, ZoomEvent,
 };
+use std::sync::Mutex;
 
 pub const MOD_ID: &str = config::MOD_ID;
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = "0.2.0";
 pub const MANIFEST_TOML: &str = include_str!("../horizon-mod.toml");
 
 pub const BUILT: mod_api::__private::native::BuiltMod = mod_api::__private::native::BuiltMod {
@@ -34,6 +37,14 @@ pub fn entry() -> ModEntry {
 #[derive(Default)]
 pub struct Merizon {
     zoom: zoom::ZoomState,
+    clicker: Mutex<ClickerState>,
+}
+
+#[derive(Default)]
+struct ClickerState {
+    counters: [u32; 2],
+    held: [bool; 2],
+    was_active: bool,
 }
 
 #[mod_api::horizon_mod]
@@ -55,6 +66,15 @@ impl Hooks for Merizon {
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
+        utility_modules::rotation(host);
+        if let Ok(mut state) = self.clicker.lock() {
+            let ClickerState {
+                counters,
+                held,
+                was_active,
+            } = &mut *state;
+            utility_modules::auto_clicker(host, counters, held, was_active);
+        }
         let zoom_clicked = host.consume_click(MOD_ID, config::KEY_ZOOM);
         if zoom_clicked && config::zoom_toggle_mode(host) {
             let active = self.zoom.toggle();
@@ -98,5 +118,29 @@ impl Hooks for Merizon {
         if config::camera_distance_enabled(host) {
             event.distance = config::camera_distance(host) as f32;
         }
+    }
+
+    fn movement_input(&self, host: &dyn ClientHost, event: &mut MovementInputEvent) {
+        utility_modules::movement(host, event);
+    }
+
+    fn night_vision_scale(&self, host: &dyn ClientHost, event: &mut NightVisionScaleEvent) {
+        utility_modules::fullbright(host, event);
+    }
+
+    fn sky_environment(&self, host: &dyn ClientHost, event: &mut SkyEnvironmentEvent) {
+        utility_modules::sky(host, event);
+    }
+
+    fn tick_target_millis(&self, host: &dyn ClientHost, event: &mut TickTargetMillisEvent) {
+        utility_modules::timer(host, event);
+    }
+
+    fn client_click_input(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ClientClickInputEvent,
+    ) -> Option<mod_api::ClickInput> {
+        utility_modules::fast_use(host, event)
     }
 }

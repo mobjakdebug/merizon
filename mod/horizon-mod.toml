@@ -1,7 +1,7 @@
 id = "merizon"
 name = "Merizon"
-version = "0.1.0"
-description = "Horizon-native client utility mod with zoom, minimap, fog clearing and camera distance controls."
+version = "0.2.0"
+description = "Meteor-inspired movement, player and rendering utilities for Horizon. See the registry coverage inventory for current port status."
 authors = ["Merizon contributors"]
 api = "0.2"
 side = "client"

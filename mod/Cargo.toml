@@ -1,10 +1,10 @@
 [package]
 name = "merizon-module"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 rust-version = "1.95"
-description = "Merizon client mod: Horizon-native zoom, minimap, fog and camera utilities"
+description = "Merizon client mod: Meteor-inspired movement, player and rendering modules for Horizon"
 
 [dependencies]
 mod_api = { package = "horizon-mod-api", path = ".horizon/sdk/api/crates/horizon-mod-api" }

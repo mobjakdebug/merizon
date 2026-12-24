@@ -22,6 +22,32 @@ pub const MINIMAP_ROUND: &str = "minimap.round";
 
 pub const FOG_ENABLED: &str = "fog.enabled";
 pub const FOG_DISTANCE: &str = "fog.distance";
+pub const ROTATION_ENABLED: &str = "rotation.enabled";
+pub const ROTATION_YAW_MODE: &str = "rotation.yaw_mode";
+pub const ROTATION_YAW: &str = "rotation.yaw";
+pub const ROTATION_PITCH_MODE: &str = "rotation.pitch_mode";
+pub const ROTATION_PITCH: &str = "rotation.pitch";
+pub const AUTO_JUMP_ENABLED: &str = "movement.auto_jump";
+pub const AUTO_JUMP_WHEN: &str = "movement.auto_jump_when";
+pub const SPRINT_ENABLED: &str = "movement.sprint";
+pub const SPRINT_STATIONARY: &str = "movement.sprint_stationary";
+pub const AUTO_WALK_ENABLED: &str = "movement.auto_walk";
+pub const AUTO_WALK_DIRECTION: &str = "movement.auto_walk_direction";
+pub const TIMER_ENABLED: &str = "world.timer";
+pub const TIMER_MULTIPLIER: &str = "world.timer_multiplier";
+pub const TIME_ENABLED: &str = "render.time_changer";
+pub const TIME_VALUE: &str = "render.time";
+pub const WEATHER_ENABLED: &str = "render.weather_changer";
+pub const WEATHER_RAIN: &str = "render.rain";
+pub const WEATHER_THUNDER: &str = "render.thunder";
+pub const NIGHT_VISION_NO_FLICKER: &str = "render.night_vision_no_flicker";
+pub const AUTO_CLICKER_ENABLED: &str = "player.auto_clicker";
+pub const AUTO_CLICKER_LEFT_MODE: &str = "player.auto_clicker_left_mode";
+pub const AUTO_CLICKER_LEFT_DELAY: &str = "player.auto_clicker_left_delay";
+pub const AUTO_CLICKER_RIGHT_MODE: &str = "player.auto_clicker_right_mode";
+pub const AUTO_CLICKER_RIGHT_DELAY: &str = "player.auto_clicker_right_delay";
+pub const FAST_USE_ENABLED: &str = "player.fast_use";
+pub const FAST_USE_COOLDOWN: &str = "player.fast_use_cooldown";
 
 pub const KEY_ZOOM: &str = "zoom";
 pub const KEY_MINIMAP: &str = "minimap_toggle";
@@ -140,6 +166,87 @@ pub fn register(reg: &mut dyn Registrar) {
             64.0,
             DEFAULT_FOG_DISTANCE,
         ),
+        toggle(ROTATION_ENABLED, false),
+        SettingSpec::choice(
+            ROTATION_YAW_MODE,
+            "merizon.setting.rotation.yaw_mode",
+            [
+                "merizon.setting.rotation.simple",
+                "merizon.setting.rotation.smart",
+                "merizon.setting.rotation.none",
+            ],
+            0,
+        ),
+        range(ROTATION_YAW, 0.0, 360.0, 1.0, 0.0),
+        SettingSpec::choice(
+            ROTATION_PITCH_MODE,
+            "merizon.setting.rotation.pitch_mode",
+            [
+                "merizon.setting.rotation.simple",
+                "merizon.setting.rotation.smart",
+                "merizon.setting.rotation.none",
+            ],
+            0,
+        ),
+        range(ROTATION_PITCH, -90.0, 90.0, 1.0, 0.0),
+        toggle(AUTO_JUMP_ENABLED, false),
+        SettingSpec::choice(
+            AUTO_JUMP_WHEN,
+            "merizon.setting.movement.auto_jump_when",
+            [
+                "merizon.setting.movement.always",
+                "merizon.setting.movement.walking",
+                "merizon.setting.movement.sprinting",
+            ],
+            0,
+        ),
+        toggle(SPRINT_ENABLED, false),
+        toggle(SPRINT_STATIONARY, false),
+        toggle(AUTO_WALK_ENABLED, false),
+        SettingSpec::choice(
+            AUTO_WALK_DIRECTION,
+            "merizon.setting.movement.auto_walk_direction",
+            [
+                "merizon.setting.movement.forward",
+                "merizon.setting.movement.backward",
+                "merizon.setting.movement.left",
+                "merizon.setting.movement.right",
+            ],
+            0,
+        ),
+        toggle(TIMER_ENABLED, false),
+        range(TIMER_MULTIPLIER, 0.1, 5.0, 0.1, 1.0),
+        toggle(TIME_ENABLED, false),
+        range(TIME_VALUE, -20000.0, 20000.0, 100.0, 0.0),
+        toggle(WEATHER_ENABLED, false),
+        range(WEATHER_RAIN, 0.0, 1.0, 0.05, 0.0),
+        range(WEATHER_THUNDER, 0.0, 1.0, 0.05, 0.0),
+        toggle(NIGHT_VISION_NO_FLICKER, false),
+        toggle(AUTO_CLICKER_ENABLED, false),
+        SettingSpec::choice(
+            AUTO_CLICKER_LEFT_MODE,
+            "merizon.setting.player.auto_clicker_mode",
+            [
+                "merizon.setting.player.disabled",
+                "merizon.setting.player.hold",
+                "merizon.setting.player.press",
+            ],
+            2,
+        ),
+        range(AUTO_CLICKER_LEFT_DELAY, 0.0, 60.0, 1.0, 2.0),
+        SettingSpec::choice(
+            AUTO_CLICKER_RIGHT_MODE,
+            "merizon.setting.player.auto_clicker_mode",
+            [
+                "merizon.setting.player.disabled",
+                "merizon.setting.player.hold",
+                "merizon.setting.player.press",
+            ],
+            2,
+        ),
+        range(AUTO_CLICKER_RIGHT_DELAY, 0.0, 60.0, 1.0, 2.0),
+        toggle(FAST_USE_ENABLED, false),
+        range(FAST_USE_COOLDOWN, 0.0, 4.0, 1.0, 0.0),
     ];
     for spec in specs {
         let _ = reg.register_setting(spec);
@@ -247,4 +354,14 @@ pub fn fog_distance(host: &dyn ClientHost) -> f64 {
     host.setting_f64(FOG_DISTANCE)
         .unwrap_or(DEFAULT_FOG_DISTANCE)
         .clamp(MIN_FOG_DISTANCE, MAX_FOG_DISTANCE)
+}
+
+pub fn enabled(host: &dyn ClientHost, key: &str) -> bool {
+    host.setting_bool(key).unwrap_or(false)
+}
+pub fn number(host: &dyn ClientHost, key: &str, default: f64) -> f64 {
+    host.setting_f64(key).unwrap_or(default)
+}
+pub fn choice(host: &dyn ClientHost, key: &str, default: u32) -> u32 {
+    host.setting_choice(key).unwrap_or(default)
 }
