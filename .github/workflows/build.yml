@@ -22,7 +22,7 @@ jobs:
       - name: Check out Merizon
         uses: actions/checkout@v4
 
-      - name: Check out pinned Horizon
+      - name: Check out Horizon toolchain source
         uses: actions/checkout@v4
         with:
           repository: horizon-rust/horizon
@@ -36,41 +36,36 @@ jobs:
           toolchain: 1.99.1
           components: rustfmt, clippy
 
-      - name: Stage Merizon into the Horizon checkout
-        run: |
-          mkdir -p horizon/extras/mods/merizon
-          cp -a mod/. horizon/extras/mods/merizon/
-
-      - name: Check formatting
-        run: cargo fmt --manifest-path horizon/extras/mods/merizon/Cargo.toml -- --check
-
-      - name: Run clippy
-        run: cargo clippy --manifest-path horizon/extras/mods/merizon/Cargo.toml --all-targets -- -D warnings
-
-      - name: Run unit tests
-        run: cargo test --manifest-path horizon/extras/mods/merizon/Cargo.toml
-
       - name: Build cargo-horizon-mod
         working-directory: horizon
         run: cargo build --locked -p cargo-horizon-mod
 
-      - name: Clean test artifacts before native packaging
-        run: cargo clean --manifest-path horizon/extras/mods/merizon/Cargo.toml
-
       - name: Package and compile the native mod
-        working-directory: horizon/extras/mods/merizon
-        run: ../../../target/debug/cargo-horizon-mod build
+        working-directory: mod
+        run: ../horizon/target/debug/cargo-horizon-mod build
+
+      - name: Check formatting
+        working-directory: mod
+        run: cargo fmt -- --check
+
+      - name: Run clippy
+        working-directory: mod
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run unit tests
+        working-directory: mod
+        run: cargo test
 
       - name: Verify the packaged mod
         run: |
-          test -s horizon/extras/mods/merizon/target/horizon-mod/merizon.hmod
-          ls -lh horizon/extras/mods/merizon/target/horizon-mod/merizon.hmod
+          test -s mod/target/horizon-mod/merizon.hmod
+          ls -lh mod/target/horizon-mod/merizon.hmod
 
       - name: Upload merizon.hmod
         uses: actions/upload-artifact@v4
         with:
           name: merizon-hmod
-          path: horizon/extras/mods/merizon/target/horizon-mod/merizon.hmod
+          path: mod/target/horizon-mod/merizon.hmod
           if-no-files-found: error
 
       - name: Upload native build log
@@ -78,5 +73,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: merizon-native-build-log
-          path: horizon/extras/mods/merizon/target/horizon-mod/native/*/build.log
+          path: mod/target/horizon-mod/native/*/build.log
           if-no-files-found: ignore

@@ -18,11 +18,12 @@ use mod_api::{
 };
 
 pub const MOD_ID: &str = config::MOD_ID;
+pub const VERSION: &str = "0.1.0";
 pub const MANIFEST_TOML: &str = include_str!("../horizon-mod.toml");
 
 pub const BUILT: mod_api::__private::native::BuiltMod = mod_api::__private::native::BuiltMod {
     id: MOD_ID,
-    version: "0.1.0",
+    version: VERSION,
     side: Side::Client,
 };
 

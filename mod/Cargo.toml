@@ -6,10 +6,5 @@ license = "GPL-3.0-or-later"
 rust-version = "1.95"
 description = "Merizon client mod: Horizon-native zoom, minimap, fog and camera utilities"
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [dependencies]
-mod_api = { package = "horizon-mod-api", path = "../../../crates/horizon-mod-api" }
-
-[workspace]
+mod_api = { package = "horizon-mod-api", path = ".horizon/sdk/api/crates/horizon-mod-api" }

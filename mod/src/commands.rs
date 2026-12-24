@@ -76,7 +76,7 @@ fn status(host: &dyn ClientHost) -> String {
     };
     format!(
         "Merizon {} - zoom: {zoom} | minimap: {minimap} | fog: {fog} | camera: {camera}",
-        env!("CARGO_PKG_VERSION")
+        crate::VERSION
     )
 }
 

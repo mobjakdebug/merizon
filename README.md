@@ -32,18 +32,25 @@ Builds run in GitHub Actions on every push to `main`. Each run checks the mod,
 runs its unit tests, packages it with Horizon's `cargo-horizon-mod`, compiles the
 native library against Horizon's published SDK, and uploads `merizon.hmod`.
 
-The workflow pins Horizon to the SDK build declared in `mod/horizon-mod.toml`.
-To build locally, place `mod/` inside a matching Horizon checkout at
-`extras/mods/merizon/` and run:
+The workflow checks out the pinned Horizon source to build `cargo-horizon-mod`,
+then packages `mod/` with that tool. Horizon fetches its signed SDK into
+`mod/.horizon/sdk`, compiles the native library, and writes `merizon.hmod`.
+
+To build locally, clone Horizon at the pinned build and use its mod tool:
 
 ```sh
-cargo test --manifest-path extras/mods/merizon/Cargo.toml
-cargo build -p cargo-horizon-mod
-cd extras/mods/merizon
-../../../target/debug/cargo-horizon-mod build
+git clone https://github.com/horizon-rust/horizon.git
+git -C horizon checkout ee172b7b26ebc080a62d0914363e5e3c4de68c84
+cargo build --locked --manifest-path horizon/Cargo.toml -p cargo-horizon-mod
+
+cd mod
+../horizon/target/debug/cargo-horizon-mod build
+cargo test
 ```
 
-The packaged mod is written to `extras/mods/merizon/target/horizon-mod/merizon.hmod`.
+The packaged mod is written to `mod/target/horizon-mod/merizon.hmod`. If you
+already have a matching `cargo horizon-mod` installed, `cargo horizon-mod build`
+from `mod/` is equivalent.
 
 ## Layout
 
