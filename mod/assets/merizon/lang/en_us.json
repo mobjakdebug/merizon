@@ -1,0 +1,43 @@
+{
+  "merizon.key.category": "Merizon",
+  "merizon.key.zoom": "Zoom",
+  "merizon.key.minimap": "Toggle minimap",
+
+  "merizon.setting.zoom.enabled": "Zoom",
+  "merizon.setting.zoom.enabled.tooltip": "Enable the Zoom module. Hold or toggle the Zoom key to zoom the field of view.",
+  "merizon.setting.zoom.factor": "Zoom factor",
+  "merizon.setting.zoom.factor.tooltip": "How far the field of view zooms in. Higher values zoom more.",
+  "merizon.setting.zoom.smooth": "Smooth zoom",
+  "merizon.setting.zoom.smooth.tooltip": "Ease into the zoom like a spyglass instead of snapping.",
+  "merizon.setting.zoom.turn": "Turn speed",
+  "merizon.setting.zoom.turn.tooltip": "Mouse turn speed multiplier while zoomed. Lower values make fine aiming easier.",
+  "merizon.setting.zoom.toggle_mode": "Toggle mode",
+  "merizon.setting.zoom.toggle_mode.tooltip": "Press Zoom once to zoom in and again to zoom out instead of holding the key.",
+
+  "merizon.setting.camera.distance_enabled": "Camera distance override",
+  "merizon.setting.camera.distance_enabled.tooltip": "Override the third-person camera distance.",
+  "merizon.setting.camera.distance": "Camera distance",
+  "merizon.setting.camera.distance.tooltip": "Third-person camera distance in blocks, from 4 to 64.",
+
+  "merizon.setting.minimap.enabled": "Minimap",
+  "merizon.setting.minimap.enabled.tooltip": "Show Horizon's native minimap.",
+  "merizon.setting.minimap.size": "Minimap size",
+  "merizon.setting.minimap.size.tooltip": "Minimap side length in GUI pixels.",
+  "merizon.setting.minimap.blocks_per_pixel": "Minimap scale",
+  "merizon.setting.minimap.blocks_per_pixel.tooltip": "Blocks represented by one minimap pixel. Higher values zoom out.",
+  "merizon.setting.minimap.corner": "Minimap corner",
+  "merizon.setting.minimap.corner.tooltip": "Screen corner the minimap sits in.",
+  "merizon.setting.minimap.corner.top_left": "Top left",
+  "merizon.setting.minimap.corner.top_right": "Top right",
+  "merizon.setting.minimap.corner.bottom_left": "Bottom left",
+  "merizon.setting.minimap.corner.bottom_right": "Bottom right",
+  "merizon.setting.minimap.rotate": "Rotate minimap",
+  "merizon.setting.minimap.rotate.tooltip": "Turn the map with the player's facing instead of keeping north up.",
+  "merizon.setting.minimap.round": "Round minimap",
+  "merizon.setting.minimap.round.tooltip": "Draw the minimap as a circle instead of a square.",
+
+  "merizon.setting.fog.enabled": "Clear fog",
+  "merizon.setting.fog.enabled.tooltip": "Push client-side fog starts and ends beyond the configured distance.",
+  "merizon.setting.fog.distance": "Clear-fog distance",
+  "merizon.setting.fog.distance.tooltip": "Distance in blocks before fog begins. The fog end is placed a little farther out."
+}

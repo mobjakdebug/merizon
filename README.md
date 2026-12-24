@@ -1,0 +1,55 @@
+# Merizon
+
+Merizon is a Rust client mod for [Horizon](https://github.com/horizon-rust/horizon),
+built against Horizon's native mod API. It is an independent implementation of
+utility modules for Horizon and does not contain Meteor or Fabric source code.
+
+## Status
+
+This repository is an early, working Rust port of utility concepts from
+[Meteor Client](https://github.com/MeteorDevelopment/meteor-client). It is **not**
+Fabric compatibility and does not yet implement Meteor's full feature set.
+Horizon has its own Rust mod API; Fabric/Java mods are not loaded by this mod.
+See [PORTING.md](PORTING.md) for the current scope and the next porting work.
+
+## Features
+
+- **Zoom** — hold-to-zoom or toggle-to-zoom with configurable factor, smoothing,
+  and mouse turn speed.
+- **Minimap** — Horizon's native minimap with configurable corner, size, scale,
+  rotation, and shape.
+- **Clear fog** — pushes client-side fog starts and ends beyond a configurable
+  distance.
+- **Camera distance** — optional third-person camera distance override.
+- **Keybinds** — `C` zooms, `M` toggles the minimap (both rebindable in
+  Options > Controls under Merizon).
+- **Client commands** — `/merizon` and `/merizon help` show usage; the commands
+  toggle or configure modules without opening the settings screen.
+
+## Build
+
+Builds run in GitHub Actions on every push to `main`. Each run checks the mod,
+runs its unit tests, packages it with Horizon's `cargo-horizon-mod`, compiles the
+native library against Horizon's published SDK, and uploads `merizon.hmod`.
+
+The workflow pins Horizon to the SDK build declared in `mod/horizon-mod.toml`.
+To build locally, place `mod/` inside a matching Horizon checkout at
+`extras/mods/merizon/` and run:
+
+```sh
+cargo test --manifest-path extras/mods/merizon/Cargo.toml
+cargo build -p cargo-horizon-mod
+cd extras/mods/merizon
+../../../target/debug/cargo-horizon-mod build
+```
+
+The packaged mod is written to `extras/mods/merizon/target/horizon-mod/merizon.hmod`.
+
+## Layout
+
+- `mod/` — the Merizon Rust crate, manifest, translations and source.
+- `.github/workflows/build.yml` — reproducible GitHub Actions build.
+
+## License
+
+Merizon is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE).

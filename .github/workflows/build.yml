@@ -1,0 +1,81 @@
+name: Build Merizon
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merizon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test, package and build .hmod
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out Merizon
+        uses: actions/checkout@v4
+
+      - name: Check out pinned Horizon
+        uses: actions/checkout@v4
+        with:
+          repository: horizon-rust/horizon
+          ref: ee172b7b26ebc080a62d0914363e5e3c4de68c84
+          path: horizon
+          persist-credentials: false
+
+      - name: Install Rust 1.99.1
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: 1.99.1
+
+      - name: Stage Merizon into the Horizon checkout
+        run: |
+          mkdir -p horizon/extras/mods/merizon
+          cp -a mod/. horizon/extras/mods/merizon/
+
+      - name: Check formatting
+        run: cargo fmt --manifest-path horizon/extras/mods/merizon/Cargo.toml -- --check
+
+      - name: Run clippy
+        run: cargo clippy --manifest-path horizon/extras/mods/merizon/Cargo.toml --all-targets -- -D warnings
+
+      - name: Run unit tests
+        run: cargo test --manifest-path horizon/extras/mods/merizon/Cargo.toml
+
+      - name: Build cargo-horizon-mod
+        working-directory: horizon
+        run: cargo build --locked -p cargo-horizon-mod
+
+      - name: Clean test artifacts before native packaging
+        run: cargo clean --manifest-path horizon/extras/mods/merizon/Cargo.toml
+
+      - name: Package and compile the native mod
+        working-directory: horizon/extras/mods/merizon
+        run: ../../../target/debug/cargo-horizon-mod build
+
+      - name: Verify the packaged mod
+        run: |
+          test -s horizon/extras/mods/merizon/target/horizon-mod/merizon.hmod
+          ls -lh horizon/extras/mods/merizon/target/horizon-mod/merizon.hmod
+
+      - name: Upload merizon.hmod
+        uses: actions/upload-artifact@v4
+        with:
+          name: merizon-hmod
+          path: horizon/extras/mods/merizon/target/horizon-mod/merizon.hmod
+          if-no-files-found: error
+
+      - name: Upload native build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: merizon-native-build-log
+          path: horizon/extras/mods/merizon/target/horizon-mod/native/*/build.log
+          if-no-files-found: ignore
