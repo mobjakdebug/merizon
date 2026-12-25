@@ -12,17 +12,27 @@ Fabric compatibility and does not yet implement Meteor's full feature set.
 Horizon has its own Rust mod API; Fabric/Java mods are not loaded by this mod.
 See [PORTING.md](PORTING.md) for the current scope and the next porting work.
 
-## Running without a native build (including Windows PE 0x014c)
+## Install on 26.4.1
 
-Download the **merizon-wasm** artifact from [Build Merizon](https://github.com/mobjakdebug/merizon/actions/workflows/build.yml)
-and unzip it once. Keep the `.hmod` intact. Use a Horizon version with WebAssembly mod support.
+Download **one** `.hmod` from [Releases](https://github.com/mobjakdebug/merizon/releases).
+Leave the `.hmod` intact. Close the game and choose **Open folder** on the instance you play.
+Move previous copies of Merizon out of both mod folders, including any unpacked Merizon directory.
 
-1. Close the game. Open the instance menu in Horizon and choose **Open folder**.
-2. Move any `merizon.hmod` in `horizon-native-mods/` out of that folder for safekeeping.
-   Both packages use the same mod ID. Other enabled native mods can still trigger a native build.
-3. Put `merizon-wasm.hmod` in `horizon-mods/`. In `horizon-mods.txt` beside `options.txt`,
+### Native (recommended)
+
+Put `merizon.hmod` in `horizon-native-mods/`, enable it and rebuild the instance.
+The package targets game `26.4.1` and Horizon Nightly `0342a42`. On other Nightlies the
+launcher can compare `uses.json` inside the package with the selected build's API.
+If the log says **merizon was left out**, the build completed without Merizon. Check the
+active instance, update the launcher and selected game to a matching Nightly, and rebuild.
+Confirm the loaded version in-game with `/merizon status`.
+
+### WebAssembly fallback (including Windows PE 0x014c)
+
+1. Use a Horizon build with WebAssembly mod support. Other enabled native mods can still trigger a native build.
+2. Put `merizon-wasm.hmod` in `horizon-mods/`. In `horizon-mods.txt` beside `options.txt`,
    add or update the single line `mod.merizon:true`. Keep your other settings.
-4. Start the instance with **Play**. Check **Options → Mods → Merizon** and `/merizon status`.
+3. Start the instance with **Play**. Check **Options → Mods → Merizon** and `/merizon status`.
 
 Horizon checks `versions/<base>/horizon-client.exe` in the launcher data folder before compiling native mods.
 The x86 code `0x014c` fails this check before the compiler is queried. A normal rebuild can use a previous
@@ -40,7 +50,7 @@ and that instance selected. This changes the instance to the resulting build on 
   distance.
 - **Camera distance** — optional third-person camera distance override.
 - **Movement and player input** — simple AutoWalk, conditional AutoJump, Sprint,
-  HighJump, LiquidInteract, Rotation lock, AutoClicker, and FastUse.
+  HighJump, Parkour, Spider, LiquidInteract, Rotation lock, AutoClicker, and FastUse.
 - **World/render controls** — client tick timer, client sky time and weather,
   and an option to remove night-vision flicker while the effect is active.
 - **Keybinds** — `C` zooms, `M` toggles the minimap (both rebindable in
@@ -65,18 +75,22 @@ The workflow checks out the pinned Horizon source to build `cargo-horizon-mod`,
 then packages `mod/` with that tool. Horizon fetches its signed SDK into
 `mod/.horizon/sdk`, compiles the native library, and writes `merizon.hmod`.
 
-To build locally, clone Horizon at the pinned build and use its mod tool:
+To build locally, use the SDK revision in `mod/horizon-mod.toml` with Rust 1.99.1.
+The optional WebAssembly package also needs Python 3.11+, `rust-src` and the `wasm32-unknown-unknown` target.
 
 ```sh
 git clone https://github.com/horizon-rust/horizon.git
-git -C horizon checkout ee172b7b26ebc080a62d0914363e5e3c4de68c84
+git -C horizon checkout 0342a42bd8279d6d5ba4b06ef6f3271b797f5667
 cargo build --locked --manifest-path horizon/Cargo.toml -p cargo-horizon-mod
 
 cd mod
 ../horizon/target/debug/cargo-horizon-mod build
 cargo test
 cd ..
+rustup component add rust-src
+rustup target add wasm32-unknown-unknown
 python3 tools/build_wasm.py horizon/target/debug/cargo-horizon-mod
+python3 tools/verify_packages.py horizon/target/debug/cargo-horizon-mod
 ```
 
 The packaged mod is written to `mod/target/horizon-mod/merizon.hmod`. If you

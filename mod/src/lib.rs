@@ -23,7 +23,7 @@ use mod_api::{
 use std::sync::Mutex;
 
 pub const MOD_ID: &str = config::MOD_ID;
-pub const VERSION: &str = "0.2.0";
+pub const VERSION: &str = "0.2.1";
 pub const MANIFEST_TOML: &str = include_str!("../horizon-mod.toml");
 
 #[cfg(not(target_arch = "wasm32"))]
