@@ -11,26 +11,30 @@ use std::sync::{
 };
 const ID: &str = crate::MOD_ID;
 struct Menu {
+    width: f32,
     w: Widgets,
     b: Vec<(WidgetId, &'static str)>,
 }
 impl Menu {
-    fn new(x: f32) -> Self {
+    fn new(width: f32) -> Self {
         let mut w = Widgets::new();
         let mut b = Vec::new();
+        let columns = ((width / 108.) as usize).clamp(1, 4);
+        let cell = (width / columns as f32).min(108.);
+        let left = (width - cell * columns as f32) / 2.;
         for (i, m) in core::MODULES.iter().enumerate() {
             let id = w.add_button(Button::new(
                 [
-                    x / 2. - 220. + (i % 4) as f32 * 108.,
-                    32. + (i / 4) as f32 * 24.,
-                    104.,
+                    left + (i % columns) as f32 * cell + 2.,
+                    32. + (i / columns) as f32 * 24.,
+                    (cell - 4.).max(1.),
                     20.,
                 ],
                 Text::literal(m.label),
             ));
             b.push((id, m.id));
         }
-        Self { w, b }
+        Self { width, w, b }
     }
 }
 #[derive(Default)]
@@ -79,10 +83,13 @@ impl MenuState {
         if h.mod_screen() != Some(ID) {
             return;
         }
-        let [w, _] = e.draw.size();
+        let [w, height] = e.draw.size();
         let mut g = self.m.lock().unwrap();
+        if g.as_ref().is_some_and(|menu| menu.width != w) {
+            *g = None;
+        }
         let m = g.get_or_insert_with(|| Menu::new(w));
-        e.draw.fill([0., 0., w, 220.], 0xE0101010);
+        e.draw.fill([0., 0., w, height], 0xE0101010);
         for &(id, module_id) in &m.b {
             if let (Some(button), Some(module)) = (m.w.button_mut(id), core::get(module_id)) {
                 let state = if core::enabled(h, module_id) == Some(true) {
