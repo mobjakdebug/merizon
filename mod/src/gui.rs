@@ -45,7 +45,12 @@ impl MenuState {
         }
     }
     pub fn input_key(&self, h: &mut dyn ClientHost, e: &mut InputKeyEvent<'_>) {
-        if e.action == KeyAction::Press && e.key == "key.keyboard.right.shift" && h.playing() {
+        if e.action != KeyAction::Press || e.key != "key.keyboard.right.shift" {
+            return;
+        }
+        if h.mod_screen() == Some(ID) {
+            h.mod_screen_close(ID);
+        } else if h.playing() {
             *self.m.lock().unwrap() = None;
             h.mod_screen_open(ID);
         }
