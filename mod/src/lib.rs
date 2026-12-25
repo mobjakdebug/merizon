@@ -15,9 +15,10 @@ pub mod zoom;
 
 use mod_api::{
     CameraDistanceEvent, ClientClickInputEvent, ClientHost, ClientTickPostEvent, CommandEvent,
-    Flow, Hooks, Minimap, MinimapEvent, ModEntry, MovementInputEvent, NightVisionScaleEvent,
-    RegisterClientCommandsEvent, Registrar, RegistrationContext, RenderFogEvent,
-    SettingChangedEvent, Side, SkyEnvironmentEvent, Text, TickTargetMillisEvent, Zoom, ZoomEvent,
+    Flow, Hooks, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent, ModEntry,
+    MovementInputEvent, NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar,
+    RegistrationContext, RenderFogEvent, SettingChangedEvent, Side, SkyEnvironmentEvent, Text,
+    TickTargetMillisEvent, Zoom, ZoomEvent,
 };
 use std::sync::Mutex;
 
@@ -123,6 +124,23 @@ impl Hooks for Merizon {
 
     fn movement_input(&self, host: &dyn ClientHost, event: &mut MovementInputEvent) {
         utility_modules::movement(host, event);
+    }
+
+    fn living_jump_power(&self, context: &dyn LoopContext, event: &mut LivingJumpPowerEvent<'_>) {
+        if event.kind != "minecraft:player"
+            || context
+                .setting(MOD_ID, config::HIGH_JUMP_ENABLED)
+                .as_deref()
+                != Some("true")
+        {
+            return;
+        }
+        if let Some(multiplier) = context
+            .setting(MOD_ID, config::HIGH_JUMP_MULTIPLIER)
+            .and_then(|value| value.parse::<f32>().ok())
+        {
+            event.power *= multiplier;
+        }
     }
 
     fn night_vision_scale(&self, host: &dyn ClientHost, event: &mut NightVisionScaleEvent) {

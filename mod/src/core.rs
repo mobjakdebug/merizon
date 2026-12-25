@@ -80,6 +80,15 @@ pub const MODULES: &[Module] = &[
         false,
     ),
     module(
+        "high-jump",
+        "High Jump",
+        "movement.high_jump",
+        "merizon.tooltip.movement.high_jump",
+        Movement,
+        true,
+        false,
+    ),
+    module(
         "sprint",
         "Sprint",
         "movement.sprint",

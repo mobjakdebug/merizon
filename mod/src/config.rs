@@ -33,6 +33,8 @@ pub const SPRINT_ENABLED: &str = "movement.sprint";
 pub const SPRINT_STATIONARY: &str = "movement.sprint_stationary";
 pub const AUTO_WALK_ENABLED: &str = "movement.auto_walk";
 pub const AUTO_WALK_DIRECTION: &str = "movement.auto_walk_direction";
+pub const HIGH_JUMP_ENABLED: &str = "movement.high_jump";
+pub const HIGH_JUMP_MULTIPLIER: &str = "movement.high_jump_multiplier";
 pub const TIMER_ENABLED: &str = "world.timer";
 pub const TIMER_MULTIPLIER: &str = "world.timer_multiplier";
 pub const TIME_ENABLED: &str = "render.time_changer";
@@ -214,6 +216,9 @@ pub fn register(reg: &mut dyn Registrar) {
             ],
             0,
         ),
+        // Horizon ranges require a finite maximum; Meteor specifies only min(0).
+        toggle(HIGH_JUMP_ENABLED, false),
+        range(HIGH_JUMP_MULTIPLIER, 0.0, 1000.0, 0.1, 1.0),
         toggle(TIMER_ENABLED, false),
         range(TIMER_MULTIPLIER, 0.1, 5.0, 0.1, 1.0),
         toggle(TIME_ENABLED, false),
