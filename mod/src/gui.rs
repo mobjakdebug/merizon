@@ -68,10 +68,10 @@ impl MenuState {
             return Flow::Continue;
         };
         let o = f(&mut m.w);
-        if let Outcome::Pressed(id) = o {
-            if let Some((_, x)) = m.b.iter().find(|(i, _)| *i == id) {
-                core::set_enabled(h, x, !core::enabled(h, x).unwrap_or(false));
-            }
+        if let Outcome::Pressed(id) = o
+            && let Some((_, x)) = m.b.iter().find(|(i, _)| *i == id)
+        {
+            core::set_enabled(h, x, !core::enabled(h, x).unwrap_or(false));
         }
         if o.handled() {
             Flow::Cancel
