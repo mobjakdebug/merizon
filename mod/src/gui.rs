@@ -96,7 +96,7 @@ impl MenuState {
         self.act(h, |w| w.mouse_dragged(h, e.screen.mouse, e.button))
     }
     pub fn key(&self, h: &dyn ClientHost, e: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
-        if e.key == "key.keyboard.escape" {
+        if h.mod_screen() == Some(ID) && e.key == "key.keyboard.escape" {
             self.close.store(true, Ordering::Relaxed);
             return Flow::Cancel;
         }

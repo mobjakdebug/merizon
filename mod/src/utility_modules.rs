@@ -50,7 +50,10 @@ pub fn spider(host: &mut dyn ClientHost) {
         return;
     };
     let entity = player.entity();
-    if entity.horizontal_collision(host) != Some(true) {
+    if !player
+        .collision_flags(host)
+        .is_some_and(|flags| flags.horizontal)
+    {
         return;
     }
     let Some([x, y, z]) = entity.velocity(host) else {
