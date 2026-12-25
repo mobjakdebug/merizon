@@ -78,6 +78,16 @@ impl MenuState {
         let mut g = self.m.lock().unwrap();
         let m = g.get_or_insert_with(|| Menu::new(w));
         e.draw.fill([0., 0., w, 220.], 0xE0101010);
+        for &(id, module_id) in &m.b {
+            if let (Some(button), Some(module)) = (m.w.button_mut(id), core::get(module_id)) {
+                let state = if core::enabled(h, module_id) == Some(true) {
+                    "On"
+                } else {
+                    "Off"
+                };
+                button.label = Text::literal(format!("{}: {state}", module.label));
+            }
+        }
         let _ = m.w.draw(&mut *e.draw, h, e.screen.mouse);
     }
     pub fn press(&self, h: &dyn ClientHost, e: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
