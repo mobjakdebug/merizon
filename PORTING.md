@@ -20,6 +20,7 @@ Fabric replacement.
 | Movement | Sprint | `movement_input` | Requests sprint through vanilla eligibility; optional stationary request |
 | Player | AutoClicker | `client_tick_post`, `client_click_input` | Press/hold input modes and independent delays; screen behavior and module lifecycle are simplified |
 | Player | FastUse | `client_click_input` | All-item use cooldown; Meteor's selected-item mode is not implemented |
+| Player | Liquid Interact | `client_tick_pre`, `ClientHost::set_targeting` | Enables the ordinary client pick to include source and flowing fluids |
 | World | Timer | `tick_target_millis` | Client tick speed only; does not change server tick rate |
 | Render | TimeChanger | `sky_environment` | Changes client sky time only |
 | Render | WeatherChanger | `sky_environment` | Changes client sky rain/thunder only |
@@ -39,10 +40,10 @@ menus and configuration management.
 ## Remaining coverage
 
 The upstream registry snapshot is in [`METEOR.md`](METEOR.md): 169 registrations
-at the recorded Meteor commit. The table above covers eleven Meteor modules
-(AutoJump, AutoWalk, HighJump, AutoClicker, FastUse, Sprint, Rotation, Timer,
-TimeChanger, WeatherChanger, and Zoom) and several Horizon-native extras; the
-other 158 registered Meteor modules are not
+at the recorded Meteor commit. The table above covers twelve Meteor modules
+(AutoJump, AutoWalk, HighJump, AutoClicker, FastUse, LiquidInteract, Sprint,
+Rotation, Timer, TimeChanger, WeatherChanger, and Zoom) and several Horizon-native extras; the
+other 157 registered Meteor modules are not
 implemented. AutoJump's LowHop variant and fullbright are also not implemented.
 The registry file includes two optional Baritone integrations; those require a
 separate pathing integration and are not present in Horizon's API.

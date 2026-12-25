@@ -22,7 +22,7 @@ See [PORTING.md](PORTING.md) for the current scope and the next porting work.
   distance.
 - **Camera distance** — optional third-person camera distance override.
 - **Movement and player input** — simple AutoWalk, conditional AutoJump, Sprint,
-  Rotation lock, AutoClicker, and FastUse.
+  HighJump, LiquidInteract, Rotation lock, AutoClicker, and FastUse.
 - **World/render controls** — client tick timer, client sky time and weather,
   and an option to remove night-vision flicker while the effect is active.
 - **Keybinds** — `C` zooms, `M` toggles the minimap (both rebindable in

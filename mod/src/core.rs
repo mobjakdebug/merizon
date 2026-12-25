@@ -143,6 +143,15 @@ pub const MODULES: &[Module] = &[
         false,
     ),
     module(
+        "liquid-interact",
+        "Liquid Interact",
+        "player.liquid_interact",
+        "merizon.tooltip.player.liquid_interact",
+        Player,
+        true,
+        false,
+    ),
+    module(
         "minimap",
         "Minimap",
         "minimap.enabled",

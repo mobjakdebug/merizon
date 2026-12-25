@@ -96,6 +96,14 @@ impl Hooks for Merizon {
         }
     }
 
+    fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPreEvent) {
+        let mut targeting = host.targeting();
+        targeting.pick_liquids = host
+            .setting_bool(config::LIQUID_INTERACT_ENABLED)
+            .unwrap_or(false);
+        let _ = host.set_targeting(targeting);
+    }
+
     fn setting_changed(&self, host: &mut dyn ClientHost, event: &mut SettingChangedEvent<'_>) {
         if matches!(event.key, config::ZOOM_ENABLED | config::ZOOM_TOGGLE_MODE)
             && (!config::zoom_enabled(host) || !config::zoom_toggle_mode(host))

@@ -100,5 +100,7 @@
   "merizon.setting.player.auto_clicker_right_delay": "Right click delay",
   "merizon.setting.player.fast_use": "Fast use",
   "merizon.tooltip.player.fast_use": "Reduce the client's item-use repeat delay for all items.",
-  "merizon.setting.player.fast_use_cooldown": "Use cooldown"
+  "merizon.setting.player.fast_use_cooldown": "Use cooldown",
+  "merizon.setting.player.liquid_interact": "Liquid interact",
+  "merizon.tooltip.player.liquid_interact": "Include source and flowing fluids in the client's ordinary target pick, allowing normal interactions with liquid blocks."
 }
