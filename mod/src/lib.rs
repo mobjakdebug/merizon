@@ -9,16 +9,19 @@ pub mod commands;
 pub mod config;
 pub mod core;
 pub mod fog;
+pub mod gui;
 pub mod minimap;
 pub mod utility_modules;
 pub mod zoom;
 
 use mod_api::{
     CameraDistanceEvent, ClientClickInputEvent, ClientHost, ClientTickPostEvent, CommandEvent,
-    Flow, Hooks, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent, MovementInputEvent,
-    NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext,
-    RenderFogEvent, SettingChangedEvent, SkyEnvironmentEvent, Text, TickTargetMillisEvent, Zoom,
-    ZoomEvent,
+    Flow, Hooks, InputKeyEvent, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent,
+    MovementInputEvent, NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar,
+    RegistrationContext, RenderFogEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
+    ScreenMouseDraggedPreEvent, ScreenRenderPostEvent, SettingChangedEvent, SkyEnvironmentEvent,
+    Text, TickTargetMillisEvent, Zoom, ZoomEvent,
 };
 use std::sync::Mutex;
 
@@ -42,6 +45,7 @@ pub fn entry() -> mod_api::ModEntry {
 pub struct Merizon {
     zoom: zoom::ZoomState,
     clicker: Mutex<ClickerState>,
+    menu: gui::MenuState,
 }
 
 #[derive(Default)]
@@ -70,6 +74,7 @@ impl Hooks for Merizon {
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
+        self.menu.tick(host);
         utility_modules::rotation(host);
         utility_modules::spider(host);
         if let Ok(mut state) = self.clicker.lock() {
@@ -97,6 +102,48 @@ impl Hooks for Merizon {
                 if active { "on" } else { "off" }
             )));
         }
+    }
+
+    fn input_key(&self, host: &mut dyn ClientHost, e: &mut InputKeyEvent<'_>) {
+        self.menu.input_key(host, e);
+    }
+    fn screen_render_post(&self, host: &dyn ClientHost, e: &mut ScreenRenderPostEvent<'_>) {
+        self.menu.render(host, e);
+    }
+    fn screen_mouse_button_pressed_pre(
+        &self,
+        h: &dyn ClientHost,
+        e: &mut ScreenMouseButtonPressedPreEvent<'_>,
+    ) -> Flow {
+        self.menu.press(h, e)
+    }
+    fn screen_mouse_button_released_pre(
+        &self,
+        h: &dyn ClientHost,
+        e: &mut ScreenMouseButtonReleasedPreEvent<'_>,
+    ) -> Flow {
+        self.menu.release(h, e)
+    }
+    fn screen_mouse_dragged_pre(
+        &self,
+        h: &dyn ClientHost,
+        e: &mut ScreenMouseDraggedPreEvent<'_>,
+    ) -> Flow {
+        self.menu.drag(h, e)
+    }
+    fn screen_key_pressed_pre(
+        &self,
+        h: &dyn ClientHost,
+        e: &mut ScreenKeyPressedPreEvent<'_>,
+    ) -> Flow {
+        self.menu.key(h, e)
+    }
+    fn screen_char_typed_pre(
+        &self,
+        h: &dyn ClientHost,
+        e: &mut ScreenCharTypedPreEvent<'_>,
+    ) -> Flow {
+        self.menu.char_typed(h, e)
     }
 
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPreEvent) {
