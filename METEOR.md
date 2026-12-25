@@ -146,7 +146,7 @@ LiquidInteract, Parkour and Spider. Partial and catalog-only modules do not coun
 - [wall-hack](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/render/WallHack.java) — **not implemented**: opacity, blocks, occlude-chunks
 - [waypoints](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/render/WaypointsModule.java) — **not implemented**: text-render-distance, waypoint-fade-distance, max-death-positions, chat
 - [weather-changer](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/render/WeatherChanger.java) — **partial (client sky presentation only)**: rain-level, thunder-level
-- [xray](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/render/Xray.java) — **not implemented**: whitelist, opacity, fluid-opacity, exposed-only
+- [xray](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/render/Xray.java) — **partial (fixed ore list and binary visibility)**: whitelist, opacity, fluid-opacity, exposed-only
 - [zoom](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/render/Zoom.java) — **implemented**: zoom, scroll-sensitivity, smooth, cinematic, hide-HUD, show-hands
 
 ## World (24)

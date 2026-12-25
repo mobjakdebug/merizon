@@ -12,6 +12,7 @@ pub mod fog;
 pub mod gui;
 pub mod minimap;
 pub mod utility_modules;
+mod xray;
 pub mod zoom;
 
 use mod_api::{
@@ -46,6 +47,7 @@ pub struct Merizon {
     zoom: zoom::ZoomState,
     clicker: Mutex<ClickerState>,
     menu: gui::MenuState,
+    xray_enabled: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Default)]
@@ -59,6 +61,7 @@ struct ClickerState {
 impl Hooks for Merizon {
     fn register(&self, reg: &mut dyn Registrar, _: &RegistrationContext) {
         config::register(reg);
+        reg.block_part_tag("horizon:class/block", xray::Xray);
     }
 
     fn register_client_commands(
@@ -147,6 +150,15 @@ impl Hooks for Merizon {
     }
 
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientTickPreEvent) {
+        let enabled = config::enabled(host, xray::ENABLED);
+        if host.local_player().is_some()
+            && self
+                .xray_enabled
+                .swap(enabled, std::sync::atomic::Ordering::Relaxed)
+                != enabled
+        {
+            host.refresh_render_visibility();
+        }
         let mut targeting = host.targeting();
         targeting.pick_liquids = host
             .setting_bool(config::LIQUID_INTERACT_ENABLED)

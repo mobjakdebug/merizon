@@ -44,6 +44,15 @@ pub struct Module {
 
 pub const MODULES: &[Module] = &[
     module(
+        "xray",
+        "Xray",
+        crate::xray::ENABLED,
+        "merizon.tooltip.render.xray",
+        Render,
+        true,
+        false,
+    ),
+    module(
         "zoom",
         "Zoom",
         "zoom.enabled",

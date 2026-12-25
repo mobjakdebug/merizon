@@ -75,3 +75,17 @@ Next work is grouped by shared hooks and host capabilities:
 Meteor Client is GPL-3.0. Merizon is GPL-3.0-or-later, keeps its source public,
 and identifies any future adapted code. Features added here are independent
 implementations against Horizon's public mod API.
+
+### Right Shift menu and Xray
+
+Right Shift opens Merizon's native module grid during play. The buttons show and
+change the same enabled values as Horizon settings and `/merizon module`.
+Right Shift and Escape close the menu. Category windows, per-module settings
+and profile management are still pending.
+
+Xray uses Horizon's block visibility hook and refreshes terrain when toggled.
+It keeps Meteor's default 19 vanilla ore blocks and hides other attached block
+states entirely. It has no whitelist editor, partial opacity, separate fluid
+opacity or exposed-only mode. Gameplay collision and server state are unchanged.
+Xray is partial and excluded from the tranche count. In-game behavior remains
+unverified.

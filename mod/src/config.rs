@@ -116,6 +116,7 @@ fn range(key: &str, min: f64, max: f64, step: f64, default: f64) -> SettingSpec 
 
 pub fn register(reg: &mut dyn Registrar) {
     let specs = [
+        toggle(crate::xray::ENABLED, false),
         toggle(ZOOM_ENABLED, DEFAULT_ZOOM_ENABLED),
         range(
             ZOOM_FACTOR,

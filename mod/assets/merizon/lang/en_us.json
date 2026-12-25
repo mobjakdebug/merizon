@@ -1,4 +1,6 @@
 {
+  "merizon.setting.render.xray": "Xray",
+  "merizon.tooltip.render.xray": "Hide terrain except the default vanilla ore list.",
   "merizon.key.category": "Merizon",
   "merizon.key.zoom": "Zoom",
   "merizon.key.minimap": "Toggle minimap",
