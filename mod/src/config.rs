@@ -33,8 +33,12 @@ pub const SPRINT_ENABLED: &str = "movement.sprint";
 pub const SPRINT_STATIONARY: &str = "movement.sprint_stationary";
 pub const AUTO_WALK_ENABLED: &str = "movement.auto_walk";
 pub const AUTO_WALK_DIRECTION: &str = "movement.auto_walk_direction";
+pub const PARKOUR_ENABLED: &str = "movement.parkour";
+pub const PARKOUR_EDGE_DISTANCE: &str = "movement.parkour_edge_distance";
 pub const HIGH_JUMP_ENABLED: &str = "movement.high_jump";
 pub const HIGH_JUMP_MULTIPLIER: &str = "movement.high_jump_multiplier";
+pub const SPIDER_ENABLED: &str = "movement.spider";
+pub const SPIDER_CLIMB_SPEED: &str = "movement.spider_climb_speed";
 pub const LIQUID_INTERACT_ENABLED: &str = "player.liquid_interact";
 pub const TIMER_ENABLED: &str = "world.timer";
 pub const TIMER_MULTIPLIER: &str = "world.timer_multiplier";
@@ -217,9 +221,13 @@ pub fn register(reg: &mut dyn Registrar) {
             ],
             0,
         ),
+        toggle(PARKOUR_ENABLED, false),
+        range(PARKOUR_EDGE_DISTANCE, 0.001, 0.1, 0.001, 0.001),
         // Horizon ranges require a finite maximum; Meteor specifies only min(0).
         toggle(HIGH_JUMP_ENABLED, false),
         range(HIGH_JUMP_MULTIPLIER, 0.0, 1000.0, 0.1, 1.0),
+        toggle(SPIDER_ENABLED, false),
+        range(SPIDER_CLIMB_SPEED, 0.0, 1000.0, 0.01, 0.2),
         toggle(LIQUID_INTERACT_ENABLED, false),
         toggle(TIMER_ENABLED, false),
         range(TIMER_MULTIPLIER, 0.1, 5.0, 0.1, 1.0),
@@ -280,6 +288,18 @@ pub fn set_bool(host: &dyn ClientHost, key: &str, value: bool) {
 
 pub fn set_number(host: &dyn ClientHost, key: &str, value: f64) {
     host.set_setting(MOD_ID, key, &value.to_string());
+}
+
+pub fn parkour_edge_distance(host: &dyn ClientHost) -> f64 {
+    host.setting_f64(PARKOUR_EDGE_DISTANCE)
+        .unwrap_or(0.001)
+        .clamp(0.001, 0.1)
+}
+
+pub fn spider_climb_speed(host: &dyn ClientHost) -> f64 {
+    host.setting_f64(SPIDER_CLIMB_SPEED)
+        .unwrap_or(0.2)
+        .clamp(0.0, 1000.0)
 }
 
 pub fn zoom_enabled(host: &dyn ClientHost) -> bool {

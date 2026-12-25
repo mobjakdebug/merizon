@@ -12,6 +12,24 @@ Fabric compatibility and does not yet implement Meteor's full feature set.
 Horizon has its own Rust mod API; Fabric/Java mods are not loaded by this mod.
 See [PORTING.md](PORTING.md) for the current scope and the next porting work.
 
+## Running without a native build (including Windows PE 0x014c)
+
+Download the **merizon-wasm** artifact from [Build Merizon](https://github.com/mobjakdebug/merizon/actions/workflows/build.yml)
+and unzip it once. Keep the `.hmod` intact. Use a Horizon version with WebAssembly mod support.
+
+1. Close the game. Open the instance menu in Horizon and choose **Open folder**.
+2. Move any `merizon.hmod` in `horizon-native-mods/` out of that folder for safekeeping.
+   Both packages use the same mod ID. Other enabled native mods can still trigger a native build.
+3. Put `merizon-wasm.hmod` in `horizon-mods/`. In `horizon-mods.txt` beside `options.txt`,
+   add or update the single line `mod.merizon:true`. Keep your other settings.
+4. Start the instance with **Play**. Check **Options → Mods → Merizon** and `/merizon status`.
+
+Horizon checks `versions/<base>/horizon-client.exe` in the launcher data folder before compiling native mods.
+The x86 code `0x014c` fails this check before the compiler is queried. A normal rebuild can use a previous
+native build as its base; Update can use a newer installed release. To target a known working installed
+version explicitly, run `horizon-launcher native-build --version <tag>` with the native package installed
+and that instance selected. This changes the instance to the resulting build on success.
+
 ## Features
 
 - **Zoom** — hold-to-zoom or toggle-to-zoom with configurable factor, smoothing,
@@ -57,6 +75,8 @@ cargo build --locked --manifest-path horizon/Cargo.toml -p cargo-horizon-mod
 cd mod
 ../horizon/target/debug/cargo-horizon-mod build
 cargo test
+cd ..
+python3 tools/build_wasm.py horizon/target/debug/cargo-horizon-mod
 ```
 
 The packaged mod is written to `mod/target/horizon-mod/merizon.hmod`. If you

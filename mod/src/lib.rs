@@ -15,10 +15,10 @@ pub mod zoom;
 
 use mod_api::{
     CameraDistanceEvent, ClientClickInputEvent, ClientHost, ClientTickPostEvent, CommandEvent,
-    Flow, Hooks, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent, ModEntry,
-    MovementInputEvent, NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar,
-    RegistrationContext, RenderFogEvent, SettingChangedEvent, Side, SkyEnvironmentEvent, Text,
-    TickTargetMillisEvent, Zoom, ZoomEvent,
+    Flow, Hooks, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent, MovementInputEvent,
+    NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext,
+    RenderFogEvent, SettingChangedEvent, SkyEnvironmentEvent, Text, TickTargetMillisEvent, Zoom,
+    ZoomEvent,
 };
 use std::sync::Mutex;
 
@@ -26,14 +26,16 @@ pub const MOD_ID: &str = config::MOD_ID;
 pub const VERSION: &str = "0.2.0";
 pub const MANIFEST_TOML: &str = include_str!("../horizon-mod.toml");
 
+#[cfg(not(target_arch = "wasm32"))]
 pub const BUILT: mod_api::__private::native::BuiltMod = mod_api::__private::native::BuiltMod {
     id: MOD_ID,
     version: VERSION,
-    side: Side::Client,
+    side: mod_api::Side::Client,
 };
 
-pub fn entry() -> ModEntry {
-    ModEntry::new(MOD_ID, Box::new(Merizon::default()))
+#[cfg(not(target_arch = "wasm32"))]
+pub fn entry() -> mod_api::ModEntry {
+    mod_api::ModEntry::new(MOD_ID, Box::new(Merizon::default()))
 }
 
 #[derive(Default)]
@@ -69,6 +71,7 @@ impl Hooks for Merizon {
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
         utility_modules::rotation(host);
+        utility_modules::spider(host);
         if let Ok(mut state) = self.clicker.lock() {
             let ClickerState {
                 counters,

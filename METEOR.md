@@ -3,6 +3,9 @@
 169 registrations at `4de8146f82c94c68d337e113ff51e52d3dbd6518` including the two optional Baritone modules.
 Names below are literal `.name(...)` calls in the registered source files;
 settings constructed dynamically or by helpers may differ. See PORTING.md for actual support.
+The current 30-module porting tranche has 4 complete source-backed implementations: HighJump,
+LiquidInteract, Parkour and Spider. Partial and catalog-only modules do not count toward this total;
+26 implementations remain.
 
 
 ## Combat (29)
@@ -92,14 +95,14 @@ settings constructed dynamically or by helpers may differ. See PORTING.md for ac
 - [long-jump](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/LongJump.java) — **not implemented**: mode, vanilla-boost-factor, burst-initial-speed, burst-boost-factor, only-on-ground, on-jump, glide-multiplier, timer, auto-disable, disable-on-rubberband
 - [no-fall](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/NoFall.java) — **not implemented**: mode, reset-on-disable, placed-item, air-place-mode, rotate, anchor, anti-bounce, pause-on-mace
 - [no-slow](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/NoSlow.java) — **not implemented**: items, web, web-timer, honey-block, soul-sand, slime-block, berry-bush, air-strict, fluid-drag, sneaking, hunger, slowness
-- [parkour](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Parkour.java) — **not implemented**: edge-distance
+- [parkour](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Parkour.java) — **implemented**: edge-distance
 - [reverse-step](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/ReverseStep.java) — **not implemented**: fall-speed, fall-distance, vehicles
 - [safe-walk](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/SafeWalk.java) — **not implemented**: minimum-fall-distance, sneak, safe-sneak, sneak-on-sprint, edge-distance, render, render-player-box
 - [scaffold](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Scaffold.java) — **not implemented**: blocks, blocks-filter, fast-tower, tower-speed, while-moving, only-on-click, swing, auto-switch, rotate, air-place, ahead-distance, closest-block-range, radius, blocks-per-tick, render, shape-mode, side-color, line-color
 - [slippy](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Slippy.java) — **not implemented**: friction, list-mode, ignored-blocks, allowed-blocks
 - [sneak](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Sneak.java) — **not implemented**: mode
 - [speed](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/speed/Speed.java) — **not implemented**: mode, vanilla-speed, strafe-speed, speed-limit, timer, in-liquids, when-sneaking, only-on-ground
-- [spider](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Spider.java) — **not implemented**: climb-speed
+- [spider](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Spider.java) — **implemented (finite UI cap)**: climb-speed
 - [sprint](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Sprint.java) — **partial (movement input and vanilla eligibility)**: sprint-mode, keep-sprint, unsprint-on-hit, unsprint-in-water, sprint-while-stationary
 - [step](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/Step.java) — **not implemented**: height, active-when, safe-step, step-health
 - [trident-boost](https://github.com/MeteorDevelopment/meteor-client/blob/4de8146f82c94c68d337e113ff51e52d3dbd6518/src/main/java/meteordevelopment/meteorclient/systems/modules/movement/TridentBoost.java) — **not implemented**: boost, out-of-water

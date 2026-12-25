@@ -16,11 +16,13 @@ Fabric replacement.
 | Player | Rotation | `client_tick_post`, local rotation writes | Simple and smart yaw/pitch locks |
 | Movement | AutoJump | `movement_input` | Always, walking, or sprinting conditions; vanilla jump physics |
 | Movement | AutoWalk | `movement_input` | Simple directional walking; Smart mode needs Baritone and is unavailable |
+| Movement | Parkour | `movement_input`, `ClientHost::block_collision` | Uses the configured inset footprint and a half-block-lowered player box to detect an edge; requests a vanilla jump. The input hook runs before vanilla movement for this tick, while Meteor calls `jumpFromGround` during post-tick. |
 | Movement | HighJump | `living_jump_power` | Scales player jump velocity; Horizon requires a finite setting maximum, so the multiplier is capped at 1000 |
+| Movement | Spider | `client_tick_post`, local velocity and collision reads | Matches Meteor's horizontal-collision check and 0.2 blocks/tick upward-velocity threshold; the climb-speed setting is capped at 1000 for Horizon's finite range control |
 | Movement | Sprint | `movement_input` | Requests sprint through vanilla eligibility; optional stationary request |
 | Player | AutoClicker | `client_tick_post`, `client_click_input` | Press/hold input modes and independent delays; screen behavior and module lifecycle are simplified |
 | Player | FastUse | `client_click_input` | All-item use cooldown; Meteor's selected-item mode is not implemented |
-| Player | Liquid Interact | `client_tick_pre`, `ClientHost::set_targeting` | Enables the ordinary client pick to include source and flowing fluids |
+| Player | Liquid Interact | `client_tick_pre`, `ClientHost::set_targeting` | Enables the ordinary client pick to include source and flowing fluids. Meteor retries a fluid pick after an ordinary-target miss; Horizon's targeting setting makes fluid-aware picks part of the ordinary target selection. |
 | World | Timer | `tick_target_millis` | Client tick speed only; does not change server tick rate |
 | Render | TimeChanger | `sky_environment` | Changes client sky time only |
 | Render | WeatherChanger | `sky_environment` | Changes client sky rain/thunder only |
@@ -40,11 +42,14 @@ menus and configuration management.
 ## Remaining coverage
 
 The upstream registry snapshot is in [`METEOR.md`](METEOR.md): 169 registrations
-at the recorded Meteor commit. The table above covers twelve Meteor modules
-(AutoJump, AutoWalk, HighJump, AutoClicker, FastUse, LiquidInteract, Sprint,
-Rotation, Timer, TimeChanger, WeatherChanger, and Zoom) and several Horizon-native extras; the
-other 157 registered Meteor modules are not
-implemented. AutoJump's LowHop variant and fullbright are also not implemented.
+at the recorded Meteor commit. Four complete source-backed implementations in
+the current 30-module tranche are HighJump, LiquidInteract, Parkour and Spider;
+partial and catalog-only entries do not count toward the tranche, leaving 26.
+The table above covers fourteen Meteor modules (AutoJump, AutoWalk, Parkour,
+HighJump, Spider, AutoClicker, FastUse, LiquidInteract, Sprint, Rotation, Timer,
+TimeChanger, WeatherChanger and Zoom) and several Horizon-native extras; the
+other 155 registered Meteor modules are not implemented. AutoJump's LowHop
+variant and fullbright are also not implemented.
 The registry file includes two optional Baritone integrations; those require a
 separate pathing integration and are not present in Horizon's API.
 

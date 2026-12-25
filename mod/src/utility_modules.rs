@@ -25,6 +25,7 @@ pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
             || event.forward != 0.0
             || event.strafe != 0.0;
     }
+    parkour(host, event);
     if !config::enabled(host, config::AUTO_JUMP_ENABLED)
         || !host.local_is_on_ground()
         || event.sneak
@@ -39,6 +40,86 @@ pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
     }
     // This hook can request a vanilla jump, preserving vanilla's jump physics.
     event.jump = true;
+}
+
+pub fn spider(host: &mut dyn ClientHost) {
+    if !config::enabled(host, config::SPIDER_ENABLED) {
+        return;
+    }
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let entity = player.entity();
+    if entity.horizontal_collision(host) != Some(true) {
+        return;
+    }
+    let Some([x, y, z]) = entity.velocity(host) else {
+        return;
+    };
+    if !should_spider_climb(y) {
+        return;
+    }
+    host.set_local_player_velocity([x, config::spider_climb_speed(host), z]);
+}
+
+fn should_spider_climb(vertical_velocity: f64) -> bool {
+    vertical_velocity < 0.2
+}
+
+fn parkour(host: &dyn ClientHost, event: &mut MovementInputEvent) {
+    if !config::enabled(host, config::PARKOUR_ENABLED)
+        || event.jump
+        || event.sneak
+        || !host.local_is_on_ground()
+    {
+        return;
+    }
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let Some(bounds) = player.entity().bounding_box(host) else {
+        return;
+    };
+    if !has_support_from(bounds, config::parkour_edge_distance(host), |pos| {
+        host.block_collision(pos)
+    }) {
+        event.jump = true;
+    }
+}
+
+fn collision_intersects(min: [f64; 3], max: [f64; 3], pos: [i32; 3], shape: [f64; 6]) -> bool {
+    (0..3).all(|axis| {
+        let block_min = f64::from(pos[axis]) + shape[axis];
+        let block_max = f64::from(pos[axis]) + shape[axis + 3];
+        min[axis] < block_max && max[axis] > block_min
+    })
+}
+
+fn has_support_from<F>(bounds: [[f64; 3]; 2], edge: f64, mut collisions: F) -> bool
+where
+    F: FnMut([i32; 3]) -> Vec<[f64; 6]>,
+{
+    let min = [bounds[0][0] + edge, bounds[0][1] - 0.5, bounds[0][2] + edge];
+    let max = [bounds[1][0] - edge, bounds[1][1] - 0.5, bounds[1][2] - edge];
+    if (0..3).any(|axis| min[axis] >= max[axis]) {
+        return false;
+    }
+    let start = min.map(|value| value.floor() as i32);
+    let end = max.map(|value| value.floor() as i32);
+    for x in start[0]..=end[0] {
+        for y in start[1]..=end[1] {
+            for z in start[2]..=end[2] {
+                let pos = [x, y, z];
+                if collisions(pos)
+                    .into_iter()
+                    .any(|shape| collision_intersects(min, max, pos, shape))
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 pub fn rotation(host: &mut dyn ClientHost) {
@@ -146,5 +227,53 @@ pub fn auto_clicker(
                 counters[index] = 0;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{collision_intersects, has_support_from, should_spider_climb};
+
+    #[test]
+    fn spider_climbs_only_below_its_vertical_velocity_limit() {
+        assert!(should_spider_climb(-0.2));
+        assert!(should_spider_climb(0.199));
+        assert!(!should_spider_climb(0.2));
+        assert!(!should_spider_climb(0.3));
+    }
+
+    #[test]
+    fn parkour_support_uses_the_shrunk_footprint_and_lowered_box() {
+        let bounds = [[0.2, 1.0, 0.2], [0.8, 2.8, 0.8]];
+        let floor = |pos| {
+            if pos == [0, 0, 0] {
+                vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]
+            } else {
+                vec![]
+            }
+        };
+        assert!(has_support_from(bounds, 0.001, floor));
+        assert!(!has_support_from(bounds, 0.001, |_| vec![]));
+
+        let over_edge = [[0.98, 1.0, 0.2], [1.58, 2.8, 0.8]];
+        let edge_floor = |pos| {
+            if pos == [0, 0, 0] {
+                vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]
+            } else {
+                vec![]
+            }
+        };
+        assert!(has_support_from(over_edge, 0.0, edge_floor));
+        assert!(!has_support_from(over_edge, 0.1, edge_floor));
+    }
+
+    #[test]
+    fn parkour_collision_test_rejects_touching_faces() {
+        assert!(!collision_intersects(
+            [1.0, 0.5, 0.2],
+            [1.5, 1.0, 0.8],
+            [0, 0, 0],
+            [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        ));
     }
 }
