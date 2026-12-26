@@ -1,172 +1,247 @@
+//! Meteor-style module GUI state.
+//!
+//! The layout follows Meteor's category-window model: each category is a movable
+//! window containing module rows. Horizon supplies the draw/input hooks; the
+//! window and selection state belongs to Merizon.
 use crate::core;
-use mod_api::client::widgets::{Button, Outcome, WidgetId, Widgets};
 use mod_api::{
     ClientHost, Flow, InputKeyEvent, KeyAction, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
     ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
-    ScreenMouseDraggedPreEvent, ScreenRenderPostEvent, Text,
+    ScreenMouseDraggedPreEvent, ScreenRenderPostEvent,
 };
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},
 };
+
 const ID: &str = crate::MOD_ID;
+const WINDOW_W: f32 = 150.0;
+const ROW_H: f32 = 18.0;
+
+#[derive(Clone, Copy)]
+struct Window {
+    category: core::Category,
+    x: f32,
+    y: f32,
+    dragging: bool,
+    drag_offset: [f32; 2],
+}
+
 struct Menu {
     width: f32,
-    w: Widgets,
-    b: Vec<(WidgetId, &'static str)>,
-    settings: WidgetId,
+    windows: Vec<Window>,
 }
+
 impl Menu {
     fn new(width: f32) -> Self {
-        let mut w = Widgets::new();
-        let mut b = Vec::new();
-        let columns = ((width / 108.) as usize).clamp(1, 4);
-        let cell = (width / columns as f32).min(108.);
-        let left = (width - cell * columns as f32) / 2.;
-        let settings = w.add_button(Button::new(
-            [left + 2., 8., (width - 4.).max(1.), 20.],
-            Text::literal("Settings"),
-        ));
-        let mut row = 0usize;
-        for (category, label) in [
-            (core::Category::Combat, "Combat"),
-            (core::Category::Player, "Player"),
-            (core::Category::Movement, "Movement"),
-            (core::Category::Render, "Render"),
-            (core::Category::World, "World"),
-            (core::Category::Misc, "Misc"),
-        ] {
-            let modules: Vec<_> = core::MODULES
-                .iter()
-                .filter(|m| m.category == category)
-                .collect();
-            if modules.is_empty() {
-                continue;
-            }
-            let header = w.add_button(Button::new(
-                [left + 2., 32. + row as f32 * 24., (width - 4.).max(1.), 20.],
-                Text::literal(format!("[{label}]")),
-            ));
-            if let Some(button) = w.button_mut(header) {
-                button.active = false;
-            }
-            row += 1;
-            for (i, m) in modules.iter().enumerate() {
-                let id = w.add_button(Button::new(
-                    [
-                        left + (i % columns) as f32 * cell + 2.,
-                        32. + (row + i / columns) as f32 * 24.,
-                        (cell - 4.).max(1.),
-                        20.,
-                    ],
-                    Text::literal(m.label),
-                ));
-                b.push((id, m.id));
-            }
-            row += modules.len().div_ceil(columns);
-        }
+        let categories = [
+            core::Category::Combat,
+            core::Category::Player,
+            core::Category::Movement,
+            core::Category::Render,
+            core::Category::World,
+            core::Category::Misc,
+        ];
         Self {
             width,
-            w,
-            b,
-            settings,
+            windows: categories
+                .into_iter()
+                .enumerate()
+                .map(|(i, category)| Window {
+                    category,
+                    x: 12.0 + (i % 3) as f32 * 162.0,
+                    y: 18.0 + (i / 3) as f32 * 150.0,
+                    dragging: false,
+                    drag_offset: [0.0, 0.0],
+                })
+                .collect(),
         }
     }
 }
+
 #[derive(Default)]
 pub struct MenuState {
-    m: Mutex<Option<Menu>>,
+    menu: Mutex<Option<Menu>>,
     close: AtomicBool,
     settings: AtomicBool,
 }
+
 impl MenuState {
-    pub fn tick(&self, h: &mut dyn ClientHost) {
+    pub fn tick(&self, host: &mut dyn ClientHost) {
         if self.close.swap(false, Ordering::Relaxed) {
-            h.mod_screen_close(ID)
+            host.mod_screen_close(ID);
         }
         if self.settings.swap(false, Ordering::Relaxed) {
-            let _ = h.open_mod_settings(ID);
+            let _ = host.open_mod_settings(ID);
         }
     }
-    pub fn input_key(&self, h: &mut dyn ClientHost, e: &mut InputKeyEvent<'_>) {
-        if e.action != KeyAction::Press || e.key != "key.keyboard.right.shift" {
+
+    pub fn input_key(&self, host: &mut dyn ClientHost, event: &mut InputKeyEvent<'_>) {
+        if event.action != KeyAction::Press || event.key != "key.keyboard.right.shift" {
             return;
         }
-        if h.mod_screen() == Some(ID) {
-            h.mod_screen_close(ID);
-        } else if h.playing() {
-            *self.m.lock().unwrap() = None;
-            h.mod_screen_open(ID);
+        if host.mod_screen() == Some(ID) {
+            host.mod_screen_close(ID);
+        } else if host.playing() {
+            *self.menu.lock().unwrap() = None;
+            let _ = host.mod_screen_open(ID);
         }
     }
-    fn act(&self, h: &dyn ClientHost, f: impl FnOnce(&mut Widgets) -> Outcome) -> Flow {
-        if h.mod_screen() != Some(ID) {
+
+    fn module_at(window: Window, mouse: [f32; 2]) -> Option<&'static str> {
+        if mouse[0] < window.x || mouse[0] > window.x + WINDOW_W || mouse[1] < window.y + 18.0 {
+            return None;
+        }
+        let modules: Vec<_> = core::MODULES
+            .iter()
+            .filter(|m| m.category == window.category)
+            .collect();
+        let row = ((mouse[1] - window.y - 18.0) / ROW_H) as usize;
+        modules.get(row).map(|m| m.id)
+    }
+
+    pub fn render(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        if host.mod_screen() != Some(ID) {
+            return;
+        }
+        let [width, height] = event.draw.size();
+        let mut guard = self.menu.lock().unwrap();
+        if guard.as_ref().is_some_and(|m| m.width != width) {
+            *guard = None;
+        }
+        let menu = guard.get_or_insert_with(|| Menu::new(width));
+        event.draw.fill([0.0, 0.0, width, height], 0xB0101010);
+        for window in &menu.windows {
+            let modules: Vec<_> = core::MODULES
+                .iter()
+                .filter(|m| m.category == window.category)
+                .collect();
+            let h = 18.0 + modules.len() as f32 * ROW_H;
+            event
+                .draw
+                .fill([window.x, window.y, WINDOW_W, h], 0xD0202020);
+            event
+                .draw
+                .fill([window.x, window.y, WINDOW_W, 18.0], 0xFF4A4A4A);
+            event.draw.text(
+                window.category.label(),
+                [window.x + 5.0, window.y + 5.0],
+                0xFFFFFFFF,
+                true,
+            );
+            for (i, module) in modules.iter().enumerate() {
+                let active = core::enabled(host, module.id).unwrap_or(false);
+                let y = window.y + 18.0 + i as f32 * ROW_H;
+                if active {
+                    event
+                        .draw
+                        .fill([window.x + 1.0, y, WINDOW_W - 2.0, ROW_H], 0x80507030);
+                }
+                event.draw.text(
+                    module.label,
+                    [window.x + 5.0, y + 4.0],
+                    if active { 0xFFFFFFFF } else { 0xFFAAAAAA },
+                    false,
+                );
+            }
+        }
+    }
+
+    pub fn press(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ScreenMouseButtonPressedPreEvent<'_>,
+    ) -> Flow {
+        if host.mod_screen() != Some(ID) {
             return Flow::Continue;
         }
-        let mut g = self.m.lock().unwrap();
-        let Some(m) = g.as_mut() else {
+        let mouse = event.screen.mouse;
+        let mut guard = self.menu.lock().unwrap();
+        let Some(menu) = guard.as_mut() else {
             return Flow::Continue;
         };
-        let o = f(&mut m.w);
-        if let Outcome::Pressed(id) = o {
-            if id == m.settings {
-                self.settings.store(true, Ordering::Relaxed);
-            } else if let Some((_, x)) = m.b.iter().find(|(i, _)| *i == id) {
-                core::set_enabled(h, x, !core::enabled(h, x).unwrap_or(false));
+        for window in &mut menu.windows {
+            if mouse[0] >= window.x
+                && mouse[0] <= window.x + WINDOW_W
+                && mouse[1] >= window.y
+                && mouse[1] <= window.y + 18.0
+            {
+                window.dragging = true;
+                window.drag_offset = [mouse[0] - window.x, mouse[1] - window.y];
+                return Flow::Cancel;
             }
         }
-        if o.handled() {
-            Flow::Cancel
-        } else {
-            Flow::Continue
-        }
-    }
-    pub fn render(&self, h: &dyn ClientHost, e: &mut ScreenRenderPostEvent<'_>) {
-        if h.mod_screen() != Some(ID) {
-            return;
-        }
-        let [w, height] = e.draw.size();
-        let mut g = self.m.lock().unwrap();
-        if g.as_ref().is_some_and(|menu| menu.width != w) {
-            *g = None;
-        }
-        let m = g.get_or_insert_with(|| Menu::new(w));
-        e.draw.fill([0., 0., w, height], 0xE0101010);
-        for &(id, module_id) in &m.b {
-            if let (Some(button), Some(module)) = (m.w.button_mut(id), core::get(module_id)) {
-                let state = if core::enabled(h, module_id) == Some(true) {
-                    "On"
-                } else {
-                    "Off"
-                };
-                button.label = Text::literal(format!("{}: {state}", module.label));
+        if event.button == 0 {
+            for window in &menu.windows {
+                if let Some(id) = Self::module_at(*window, mouse) {
+                    core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
+                    return Flow::Cancel;
+                }
             }
         }
-        let _ = m.w.draw(&mut *e.draw, h, e.screen.mouse);
+        Flow::Continue
     }
-    pub fn press(&self, h: &dyn ClientHost, e: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
-        self.act(h, |w| {
-            w.mouse_pressed(h, e.screen.mouse, e.button, e.modifiers)
-        })
-    }
+
     pub fn release(
         &self,
-        h: &dyn ClientHost,
-        e: &mut ScreenMouseButtonReleasedPreEvent<'_>,
+        host: &dyn ClientHost,
+        event: &mut ScreenMouseButtonReleasedPreEvent<'_>,
     ) -> Flow {
-        self.act(h, |w| w.mouse_released(e.button))
+        if host.mod_screen() != Some(ID) {
+            return Flow::Continue;
+        }
+        for window in self
+            .menu
+            .lock()
+            .unwrap()
+            .as_mut()
+            .into_iter()
+            .flat_map(|m| &mut m.windows)
+        {
+            window.dragging = false;
+        }
+        let _ = event;
+        Flow::Cancel
     }
-    pub fn drag(&self, h: &dyn ClientHost, e: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
-        self.act(h, |w| w.mouse_dragged(h, e.screen.mouse, e.button))
+
+    pub fn drag(&self, host: &dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
+        if host.mod_screen() != Some(ID) {
+            return Flow::Continue;
+        }
+        let mouse = event.screen.mouse;
+        for window in self
+            .menu
+            .lock()
+            .unwrap()
+            .as_mut()
+            .into_iter()
+            .flat_map(|m| &mut m.windows)
+        {
+            if window.dragging {
+                window.x = mouse[0] - window.drag_offset[0];
+                window.y = mouse[1] - window.drag_offset[1];
+                return Flow::Cancel;
+            }
+        }
+        Flow::Continue
     }
-    pub fn key(&self, h: &dyn ClientHost, e: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
-        if h.mod_screen() == Some(ID) && e.key == "key.keyboard.escape" {
+
+    pub fn key(&self, host: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if host.mod_screen() == Some(ID) && event.key == "key.keyboard.escape" {
             self.close.store(true, Ordering::Relaxed);
             return Flow::Cancel;
         }
-        self.act(h, |w| w.key_pressed(h, e.key, e.modifiers))
+        Flow::Continue
     }
-    pub fn char_typed(&self, h: &dyn ClientHost, e: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
-        self.act(h, |w| w.char_typed(h, e.c))
+    pub fn char_typed(
+        &self,
+        host: &dyn ClientHost,
+        _event: &mut ScreenCharTypedPreEvent<'_>,
+    ) -> Flow {
+        if host.mod_screen() == Some(ID) {
+            Flow::Continue
+        } else {
+            Flow::Continue
+        }
     }
 }
