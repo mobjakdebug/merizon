@@ -18,12 +18,13 @@ pub mod zoom;
 use mod_api::{
     CameraDistanceEvent, CameraOverlayPreEvent, CameraPoseEvent, ClientClickInputEvent, ClientHost,
     ClientTickPostEvent, CommandEvent, EntityOutlineEvent, ExtractBlockScreenEffectEvent, Flow,
-    Hooks, InputKeyEvent, LivingFallEvent, LivingJumpPowerEvent, LoopContext, Minimap,
-    MinimapEvent, MovementInputEvent, NightVisionScaleEvent, RegisterClientCommandsEvent,
-    Registrar, RegistrationContext, RenderFogEvent, RenderNameTagEvent, ScreenCharTypedPreEvent,
-    ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
+    GuiLayerPreEvent, Hooks, InputKeyEvent, LivingFallEvent, LivingJumpPowerEvent, LoopContext,
+    Minimap, MinimapEvent, MovementInputEvent, NightVisionScaleEvent, PlaySoundEvent,
+    PlayerTurnEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext, RenderFogEvent,
+    RenderNameTagEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
     ScreenMouseDraggedPreEvent, ScreenRenderPostEvent, SettingChangedEvent, SkyEnvironmentEvent,
-    Text, TickTargetMillisEvent, Zoom, ZoomEvent,
+    SubmitCustomGeometryEvent, Text, TickTargetMillisEvent, Zoom, ZoomEvent,
 };
 use std::sync::Mutex;
 
@@ -49,6 +50,8 @@ pub struct Merizon {
     clicker: Mutex<ClickerState>,
     menu: gui::MenuState,
     xray_enabled: std::sync::atomic::AtomicBool,
+    reverse_step_input: std::sync::atomic::AtomicU8,
+    block_selection: Mutex<Option<utility_modules::BlockSelectionTarget>>,
 }
 
 #[derive(Default)]
@@ -81,6 +84,16 @@ impl Hooks for Merizon {
         self.menu.tick(host);
         utility_modules::rotation(host);
         utility_modules::spider(host);
+        utility_modules::fast_climb(host);
+        let reverse_step_input = self
+            .reverse_step_input
+            .load(std::sync::atomic::Ordering::Relaxed);
+        utility_modules::reverse_step(
+            host,
+            reverse_step_input & 1 != 0,
+            reverse_step_input & 2 != 0,
+        );
+        utility_modules::anti_afk(host);
         if let Ok(mut state) = self.clicker.lock() {
             let ClickerState {
                 counters,
@@ -113,12 +126,10 @@ impl Hooks for Merizon {
             && e.key == "key.keyboard.space"
             && config::enabled(host, config::AIR_JUMP_ENABLED)
             && !host.local_is_on_ground()
+            && let Some(player) = host.local_player()
+            && let Some([x, _, z]) = player.entity().velocity(host)
         {
-            if let Some(player) = host.local_player() {
-                if let Some([x, _, z]) = player.entity().velocity(host) {
-                    host.set_local_player_velocity([x, 0.42, z]);
-                }
-            }
+            host.set_local_player_velocity([x, 0.42, z]);
         }
         self.menu.input_key(host, e);
     }
@@ -234,6 +245,49 @@ impl Hooks for Merizon {
         }
     }
 
+    fn block_highlight(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut mod_api::BlockHighlightEvent,
+    ) -> Flow {
+        utility_modules::block_selection(host, event, &self.block_selection);
+        if event.cancelled {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
+    fn submit_custom_geometry(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut SubmitCustomGeometryEvent<'_>,
+    ) {
+        utility_modules::draw_block_selection(event, &self.block_selection);
+    }
+
+    fn player_turn(&self, host: &dyn ClientHost, event: &mut PlayerTurnEvent) -> Flow {
+        utility_modules::no_rotate(host, event);
+        if event.cancelled {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
+    fn gui_layer_pre(&self, host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) -> Flow {
+        utility_modules::hud_layer(host, event);
+        if event.cancelled {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
+    fn play_sound(&self, context: &dyn LoopContext, event: &mut PlaySoundEvent<'_>) {
+        utility_modules::sound_blocker(context, event);
+    }
+
     fn camera_pose(&self, host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
         utility_modules::free_look(host, event);
     }
@@ -257,6 +311,10 @@ impl Hooks for Merizon {
 
     fn movement_input(&self, host: &dyn ClientHost, event: &mut MovementInputEvent) {
         utility_modules::movement(host, event);
+        let moving = event.forward != 0.0 || event.strafe != 0.0;
+        let input = u8::from(moving) | (u8::from(event.jump) << 1);
+        self.reverse_step_input
+            .store(input, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn living_jump_power(&self, context: &dyn LoopContext, event: &mut LivingJumpPowerEvent<'_>) {
@@ -303,6 +361,6 @@ impl Hooks for Merizon {
         host: &mut dyn ClientHost,
         event: &mut ClientClickInputEvent,
     ) -> Option<mod_api::ClickInput> {
-        utility_modules::fast_use(host, event)
+        utility_modules::click_input(host, event)
     }
 }

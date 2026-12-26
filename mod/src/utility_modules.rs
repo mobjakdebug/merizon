@@ -2,9 +2,12 @@
 
 use mod_api::{
     BlockScreenEffect, CameraOverlay, CameraPoseEvent, ClickInput, ClientClickInputEvent,
-    ClientHost, EntityOutlineEvent, MovementInputEvent, NightVisionScaleEvent, RenderHandEvent,
-    RenderNameTagEvent, SkyEnvironmentEvent, TickTargetMillisEvent,
+    ClientHost, EntityOutlineEvent, GuiLayerPreEvent, LoopContext, MovementInputEvent,
+    NightVisionScaleEvent, PlaySoundEvent, PlayerTurnEvent, RenderHandEvent, RenderNameTagEvent,
+    SkyEnvironmentEvent, SoundSource, SubmitCustomGeometryEvent, TickTargetMillisEvent, WorldDepth,
+    WorldLine, WorldQuad,
 };
+use std::sync::Mutex;
 
 use crate::config;
 
@@ -120,6 +123,86 @@ pub fn spider(host: &mut dyn ClientHost) {
         return;
     }
     host.set_local_player_velocity([x, config::spider_climb_speed(host), z]);
+}
+
+pub fn fast_climb(host: &mut dyn ClientHost) {
+    if !config::enabled(host, config::FAST_CLIMB_ENABLED) {
+        return;
+    }
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let Some(living) = host.living(player.entity()) else {
+        return;
+    };
+    if !living.is_climbing(host).unwrap_or(false) {
+        return;
+    }
+    if !player
+        .collision_flags(host)
+        .is_some_and(|flags| flags.horizontal)
+        && !living.is_jumping(host).unwrap_or(false)
+    {
+        return;
+    }
+    let Some([x, y, z]) = player.entity().velocity(host) else {
+        return;
+    };
+    let speed = config::number(host, config::FAST_CLIMB_SPEED, 0.2872).clamp(0.0, 10.0);
+    if y < speed {
+        host.set_local_player_velocity([x, speed, z]);
+    }
+}
+
+pub fn reverse_step(host: &mut dyn ClientHost, moving: bool, jumping: bool) {
+    if !config::enabled(host, config::REVERSE_STEP_ENABLED)
+        || !moving
+        || jumping
+        || !host.local_is_on_ground()
+        || host.local_is_swimming()
+        || host.local_is_fall_flying()
+    {
+        return;
+    }
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let Some(bounds) = player.entity().bounding_box(host) else {
+        return;
+    };
+    let distance = config::number(host, config::REVERSE_STEP_DISTANCE, 3.0).clamp(0.0, 8.0);
+    let lowered = [
+        [bounds[0][0], bounds[0][1] - distance, bounds[0][2]],
+        [bounds[1][0], bounds[1][1] - distance, bounds[1][2]],
+    ];
+    if !has_collision(host, lowered) {
+        return;
+    }
+    let Some([x, _, z]) = player.entity().velocity(host) else {
+        return;
+    };
+    let speed = config::number(host, config::REVERSE_STEP_SPEED, 3.0).clamp(0.0, 10.0);
+    host.set_local_player_velocity([x, -speed, z]);
+}
+
+fn has_collision(host: &dyn ClientHost, bounds: [[f64; 3]; 2]) -> bool {
+    let start = bounds[0].map(|value| value.floor() as i32);
+    let end = bounds[1].map(|value| value.floor() as i32);
+    for x in start[0]..=end[0] {
+        for y in start[1]..=end[1] {
+            for z in start[2]..=end[2] {
+                let pos = [x, y, z];
+                if host
+                    .block_collision(pos)
+                    .into_iter()
+                    .any(|shape| collision_intersects(bounds[0], bounds[1], pos, shape))
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 fn should_spider_climb(vertical_velocity: f64) -> bool {
@@ -243,6 +326,162 @@ pub fn no_render_block(host: &dyn ClientHost, event: &mut mod_api::ExtractBlockS
     }
 }
 
+pub fn no_rotate(host: &dyn ClientHost, event: &mut PlayerTurnEvent) {
+    if config::enabled(host, config::NO_ROTATE_ENABLED) {
+        event.cancelled = true;
+    }
+}
+
+#[derive(Debug)]
+pub struct BlockSelectionTarget {
+    pos: [i32; 3],
+    shapes: Vec<[f64; 6]>,
+}
+
+pub fn block_selection(
+    host: &dyn ClientHost,
+    event: &mut mod_api::BlockHighlightEvent,
+    target: &Mutex<Option<BlockSelectionTarget>>,
+) {
+    if !config::enabled(host, config::BLOCK_SELECTION_ENABLED) {
+        if let Ok(mut target) = target.lock() {
+            *target = None;
+        }
+        return;
+    }
+    let shapes = host.block_collision(event.pos);
+    if shapes.is_empty() {
+        if let Ok(mut target) = target.lock() {
+            *target = None;
+        }
+        return;
+    }
+    if let Ok(mut target) = target.lock() {
+        *target = Some(BlockSelectionTarget {
+            pos: event.pos,
+            shapes,
+        });
+    }
+    event.cancelled = true;
+}
+
+pub fn draw_block_selection(
+    event: &mut SubmitCustomGeometryEvent<'_>,
+    target: &Mutex<Option<BlockSelectionTarget>>,
+) {
+    let Some(target) = target.lock().ok().and_then(|mut target| target.take()) else {
+        return;
+    };
+
+    let mut lines = Vec::with_capacity(target.shapes.len() * 12);
+    let mut quads = Vec::with_capacity(target.shapes.len() * 6);
+    for shape in target.shapes {
+        let (shape_lines, shape_quads) = block_shape_geometry(target.pos, shape);
+        lines.extend(shape_lines);
+        quads.extend(shape_quads);
+    }
+    let _ = event.draw.lines(&lines);
+    let _ = event.draw.quads(&quads);
+}
+
+fn block_shape_geometry(pos: [i32; 3], shape: [f64; 6]) -> (Vec<WorldLine>, Vec<WorldQuad>) {
+    let min = [
+        f64::from(pos[0]) + shape[0],
+        f64::from(pos[1]) + shape[1],
+        f64::from(pos[2]) + shape[2],
+    ];
+    let max = [
+        f64::from(pos[0]) + shape[3],
+        f64::from(pos[1]) + shape[4],
+        f64::from(pos[2]) + shape[5],
+    ];
+    let corners = [
+        [min[0], min[1], min[2]],
+        [max[0], min[1], min[2]],
+        [max[0], max[1], min[2]],
+        [min[0], max[1], min[2]],
+        [min[0], min[1], max[2]],
+        [max[0], min[1], max[2]],
+        [max[0], max[1], max[2]],
+        [min[0], max[1], max[2]],
+    ];
+    let lines = [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 0),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 4),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
+    ]
+    .map(|(from, to)| {
+        WorldLine::new(
+            corners[from],
+            corners[to],
+            0xFFFF_FFFF,
+            1.5,
+            WorldDepth::Tested,
+        )
+    })
+    .to_vec();
+    let quads = [
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7],
+        [0, 1, 2, 3],
+        [4, 5, 6, 7],
+    ]
+    .map(|face| {
+        WorldQuad::new(
+            face.map(|corner| corners[corner]),
+            0x32FF_FFFF,
+            WorldDepth::Tested,
+        )
+    })
+    .to_vec();
+    (lines, quads)
+}
+
+pub fn hud_layer(host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) {
+    if (event.layer == "minecraft:crosshair" && config::enabled(host, config::NO_CROSSHAIR_ENABLED))
+        || (config::enabled(host, config::NO_RENDER_ENABLED)
+            && event.layer == "minecraft:effects"
+            && config::enabled(host, config::NO_POTION_ICONS_ENABLED))
+    {
+        event.cancelled = true;
+    }
+}
+
+pub fn sound_blocker(context: &dyn LoopContext, event: &mut PlaySoundEvent<'_>) {
+    if context
+        .setting(crate::MOD_ID, config::SOUND_BLOCKER_ENABLED)
+        .as_deref()
+        != Some("true")
+    {
+        return;
+    }
+    let source = context
+        .setting(crate::MOD_ID, config::SOUND_BLOCKER_SOURCE)
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    if source == 0
+        || event.sound.as_ref().is_some_and(|sound| {
+            source
+                .checked_sub(1)
+                .and_then(|index| SoundSource::ALL.get(index))
+                .is_some_and(|source| sound.source == *source)
+        })
+    {
+        *event.sound = None;
+    }
+}
+
 pub fn free_look(host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
     if config::enabled(host, config::FREE_LOOK_ENABLED) && !host.camera_type().is_first_person() {
         event.yaw = config::number(host, config::FREE_LOOK_YAW, f64::from(event.yaw)) as f32;
@@ -320,15 +559,36 @@ pub fn timer(host: &dyn ClientHost, event: &mut TickTargetMillisEvent) {
     }
 }
 
-pub fn fast_use(host: &dyn ClientHost, event: &mut ClientClickInputEvent) -> Option<ClickInput> {
-    if !config::enabled(host, config::FAST_USE_ENABLED) {
+pub fn click_input(host: &dyn ClientHost, event: &mut ClientClickInputEvent) -> Option<ClickInput> {
+    let fast_use = config::enabled(host, config::FAST_USE_ENABLED);
+    let break_delay = config::enabled(host, config::BREAK_DELAY_ENABLED);
+    if !fast_use && !break_delay {
         return None;
     }
-    let cooldown = config::number(host, config::FAST_USE_COOLDOWN, 0.0).clamp(0.0, 4.0) as i32;
     let mut input = event.vanilla;
-    input.right_click_delay = cooldown;
-    input.use_delay = cooldown as u32;
+    if fast_use {
+        let cooldown = config::number(host, config::FAST_USE_COOLDOWN, 0.0).clamp(0.0, 4.0) as i32;
+        input.right_click_delay = cooldown;
+        input.use_delay = cooldown as u32;
+    }
+    if break_delay {
+        input.miss_time =
+            config::number(host, config::BREAK_DELAY_TICKS, 0.0).clamp(0.0, 5.0) as i32;
+    }
     Some(input)
+}
+
+pub fn anti_afk(host: &mut dyn ClientHost) {
+    if !config::enabled(host, config::ANTI_AFK_ENABLED) {
+        return;
+    }
+    let Some([yaw, pitch]) = host.local_rotation() else {
+        return;
+    };
+    let yaw = yaw + config::number(host, config::ANTI_AFK_SPIN_SPEED, 7.0).clamp(0.1, 30.0) as f32;
+    let _ = host.set_local_rotation(yaw, pitch);
+    let _ = host.set_local_head_yaw(yaw);
+    let _ = host.set_local_body_yaw(yaw);
 }
 
 pub fn auto_clicker(
@@ -385,7 +645,18 @@ pub fn auto_clicker(
 
 #[cfg(test)]
 mod tests {
-    use super::{collision_intersects, has_support_from, should_spider_climb};
+    use super::{
+        block_shape_geometry, collision_intersects, has_support_from, should_spider_climb,
+    };
+
+    #[test]
+    fn block_selection_geometry_offsets_and_outlines_one_shape() {
+        let (lines, quads) = block_shape_geometry([3, -1, 8], [0.25, 0.0, 0.0, 0.75, 1.0, 1.0]);
+        assert_eq!(lines.len(), 12);
+        assert_eq!(quads.len(), 6);
+        assert_eq!(lines[0].from, [3.25, -1.0, 8.0]);
+        assert_eq!(lines[0].to, [3.75, -1.0, 8.0]);
+    }
 
     #[test]
     fn spider_climbs_only_below_its_vertical_velocity_limit() {

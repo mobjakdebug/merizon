@@ -331,9 +331,81 @@ pub const MODULES: &[Module] = &[
         true,
         false,
     ),
+    module(
+        "break-delay",
+        "Break Delay",
+        "player.break_delay",
+        "merizon.tooltip.player.break_delay",
+        Player,
+        true,
+        false,
+    ),
+    module(
+        "block-selection",
+        "Block Selection",
+        "render.block_selection",
+        "merizon.tooltip.render.block_selection",
+        Render,
+        true,
+        false,
+    ),
+    module(
+        "no-rotate",
+        "No Rotate",
+        "player.no_rotate",
+        "merizon.tooltip.player.no_rotate",
+        Player,
+        true,
+        false,
+    ),
+    module(
+        "sound-blocker",
+        "Sound Blocker",
+        "misc.sound_blocker",
+        "merizon.tooltip.misc.sound_blocker",
+        Misc,
+        true,
+        false,
+    ),
+    module(
+        "anti-afk",
+        "Anti AFK",
+        "player.anti_afk",
+        "merizon.tooltip.player.anti_afk",
+        Player,
+        true,
+        false,
+    ),
+    module(
+        "fast-climb",
+        "Fast Climb",
+        "movement.fast_climb",
+        "merizon.tooltip.movement.fast_climb",
+        Movement,
+        true,
+        false,
+    ),
+    module(
+        "reverse-step",
+        "Reverse Step",
+        "movement.reverse_step",
+        "merizon.tooltip.movement.reverse_step",
+        Movement,
+        true,
+        false,
+    ),
+    module(
+        "no-crosshair",
+        "No Crosshair",
+        "render.no_crosshair",
+        "merizon.tooltip.render.no_crosshair",
+        Render,
+        false,
+        false,
+    ),
 ];
 
-use Category::{Movement, Player, Render, World};
+use Category::{Misc, Movement, Player, Render, World};
 
 const fn module(
     id: &'static str,
@@ -449,6 +521,23 @@ mod tests {
         assert!(get("zoom").is_some_and(|module| module.meteor));
         assert!(get("minimap").is_some_and(|module| !module.meteor));
         assert!(get("unknown").is_none());
+    }
+
+    #[test]
+    fn catalog_contains_40_behavior_backed_entries() {
+        assert_eq!(MODULES.len(), 40);
+        for id in [
+            "break-delay",
+            "block-selection",
+            "no-rotate",
+            "sound-blocker",
+            "anti-afk",
+            "fast-climb",
+            "reverse-step",
+            "no-crosshair",
+        ] {
+            assert!(get(id).is_some(), "missing module entry {id}");
+        }
     }
 
     #[test]

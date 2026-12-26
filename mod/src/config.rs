@@ -37,6 +37,21 @@ pub const FREE_LOOK_PITCH: &str = "render.free_look_pitch";
 pub const NAME_PROTECT_ENABLED: &str = "player.name_protect";
 pub const SAFE_WALK_ENABLED: &str = "movement.safe_walk";
 pub const SAFE_WALK_EDGE_DISTANCE: &str = "movement.safe_walk_edge_distance";
+pub const BREAK_DELAY_ENABLED: &str = "player.break_delay";
+pub const BREAK_DELAY_TICKS: &str = "player.break_delay_ticks";
+pub const BLOCK_SELECTION_ENABLED: &str = "render.block_selection";
+pub const NO_ROTATE_ENABLED: &str = "player.no_rotate";
+pub const SOUND_BLOCKER_ENABLED: &str = "misc.sound_blocker";
+pub const SOUND_BLOCKER_SOURCE: &str = "misc.sound_blocker_source";
+pub const ANTI_AFK_ENABLED: &str = "player.anti_afk";
+pub const ANTI_AFK_SPIN_SPEED: &str = "player.anti_afk_spin_speed";
+pub const FAST_CLIMB_ENABLED: &str = "movement.fast_climb";
+pub const FAST_CLIMB_SPEED: &str = "movement.fast_climb_speed";
+pub const REVERSE_STEP_ENABLED: &str = "movement.reverse_step";
+pub const REVERSE_STEP_SPEED: &str = "movement.reverse_step_speed";
+pub const REVERSE_STEP_DISTANCE: &str = "movement.reverse_step_distance";
+pub const NO_CROSSHAIR_ENABLED: &str = "render.no_crosshair";
+pub const NO_POTION_ICONS_ENABLED: &str = "render.no_potion_icons";
 
 pub const MINIMAP_ENABLED: &str = "minimap.enabled";
 pub const MINIMAP_SIZE: &str = "minimap.size";
@@ -129,6 +144,21 @@ pub const MINIMAP_CORNER_OPTIONS: [&str; 4] = [
     "merizon.setting.minimap.corner.bottom_right",
 ];
 
+pub const SOUND_BLOCKER_SOURCE_OPTIONS: [&str; 12] = [
+    "merizon.setting.misc.sound_blocker.all",
+    "merizon.setting.misc.sound_blocker.master",
+    "merizon.setting.misc.sound_blocker.music",
+    "merizon.setting.misc.sound_blocker.records",
+    "merizon.setting.misc.sound_blocker.weather",
+    "merizon.setting.misc.sound_blocker.blocks",
+    "merizon.setting.misc.sound_blocker.hostile",
+    "merizon.setting.misc.sound_blocker.neutral",
+    "merizon.setting.misc.sound_blocker.players",
+    "merizon.setting.misc.sound_blocker.ambient",
+    "merizon.setting.misc.sound_blocker.voice",
+    "merizon.setting.misc.sound_blocker.ui",
+];
+
 fn toggle(key: &str, default: bool) -> SettingSpec {
     SettingSpec::toggle(key, format!("merizon.setting.{key}"), default)
         .tooltip(format!("merizon.tooltip.{key}"))
@@ -199,6 +229,27 @@ pub fn register(reg: &mut dyn Registrar) {
         toggle(NAME_PROTECT_ENABLED, false),
         toggle(SAFE_WALK_ENABLED, false),
         range(SAFE_WALK_EDGE_DISTANCE, 0.0, 0.3, 0.01, 0.0),
+        toggle(BREAK_DELAY_ENABLED, false),
+        range(BREAK_DELAY_TICKS, 0.0, 5.0, 1.0, 0.0),
+        toggle(BLOCK_SELECTION_ENABLED, false),
+        toggle(NO_ROTATE_ENABLED, false),
+        toggle(SOUND_BLOCKER_ENABLED, false),
+        SettingSpec::choice(
+            SOUND_BLOCKER_SOURCE,
+            "merizon.setting.misc.sound_blocker_source",
+            SOUND_BLOCKER_SOURCE_OPTIONS,
+            0,
+        )
+        .tooltip("merizon.tooltip.misc.sound_blocker_source"),
+        toggle(ANTI_AFK_ENABLED, false),
+        range(ANTI_AFK_SPIN_SPEED, 0.1, 30.0, 0.1, 7.0),
+        toggle(FAST_CLIMB_ENABLED, false),
+        range(FAST_CLIMB_SPEED, 0.0, 10.0, 0.01, 0.2872),
+        toggle(REVERSE_STEP_ENABLED, false),
+        range(REVERSE_STEP_SPEED, 0.0, 10.0, 0.1, 3.0),
+        range(REVERSE_STEP_DISTANCE, 0.0, 8.0, 0.1, 3.0),
+        toggle(NO_CROSSHAIR_ENABLED, false),
+        toggle(NO_POTION_ICONS_ENABLED, false),
         toggle(MINIMAP_ENABLED, DEFAULT_MINIMAP_ENABLED),
         range(
             MINIMAP_SIZE,

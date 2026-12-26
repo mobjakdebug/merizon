@@ -235,13 +235,9 @@ impl MenuState {
     }
     pub fn char_typed(
         &self,
-        host: &dyn ClientHost,
+        _host: &dyn ClientHost,
         _event: &mut ScreenCharTypedPreEvent<'_>,
     ) -> Flow {
-        if host.mod_screen() == Some(ID) {
-            Flow::Continue
-        } else {
-            Flow::Continue
-        }
+        Flow::Continue
     }
 }
