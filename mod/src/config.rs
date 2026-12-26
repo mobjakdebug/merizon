@@ -41,6 +41,7 @@ pub const SPIDER_ENABLED: &str = "movement.spider";
 pub const SPIDER_CLIMB_SPEED: &str = "movement.spider_climb_speed";
 pub const SNEAK_ENABLED: &str = "movement.sneak";
 pub const AIR_JUMP_ENABLED: &str = "movement.air_jump";
+pub const NO_FALL_ENABLED: &str = "movement.no_fall";
 pub const LIQUID_INTERACT_ENABLED: &str = "player.liquid_interact";
 pub const TIMER_ENABLED: &str = "world.timer";
 pub const TIMER_MULTIPLIER: &str = "world.timer_multiplier";
@@ -237,6 +238,7 @@ pub fn register(reg: &mut dyn Registrar) {
         range(SPIDER_CLIMB_SPEED, 0.0, 1000.0, 0.01, 0.2),
         toggle(SNEAK_ENABLED, false),
         toggle(AIR_JUMP_ENABLED, false),
+        toggle(NO_FALL_ENABLED, false),
         toggle(LIQUID_INTERACT_ENABLED, false),
         toggle(TIMER_ENABLED, false),
         range(TIMER_MULTIPLIER, 0.1, 5.0, 0.1, 1.0),

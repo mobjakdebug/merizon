@@ -17,7 +17,7 @@ pub mod zoom;
 
 use mod_api::{
     CameraDistanceEvent, ClientClickInputEvent, ClientHost, ClientTickPostEvent, CommandEvent,
-    Flow, Hooks, InputKeyEvent, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent,
+    Flow, Hooks, InputKeyEvent, LivingFallEvent, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent,
     MovementInputEvent, NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar,
     RegistrationContext, RenderFogEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
     ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
@@ -222,6 +222,12 @@ impl Hooks for Merizon {
         {
             event.power *= multiplier;
         }
+    }
+
+    fn living_fall(&self, context: &dyn LoopContext, event: &mut LivingFallEvent<'_>) -> Flow {
+        if event.kind == "minecraft:player"
+            && context.setting(MOD_ID, config::NO_FALL_ENABLED).as_deref() == Some("true")
+        { Flow::Cancel } else { Flow::Continue }
     }
 
     fn night_vision_scale(&self, host: &dyn ClientHost, event: &mut NightVisionScaleEvent) {
