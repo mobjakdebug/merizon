@@ -12,12 +12,13 @@
 - [ ] Close remaining hook-surface parity gaps: block-breaking cooldown (BreakDelay), incoming rotation packet edits (NoRotate), per-sound ID lists (SoundBlocker), and the unported settings/actions of the other partial modules.
 - [x] Add a focused module search field with case-insensitive, fuzzy-ranked results and a configurable result count.
 - [x] Match Meteor's ranked setting-title results alongside module-title results, applying the configured result limit to each section.
-- [ ] Add module aliases, favorites, and per-module detail views to search and category windows.
+- [x] Add persisted module favorites with star controls in category and search rows, plus a Favorites section when search is empty.
+- [x] Check source-backed aliases for the 40 catalog modules; the pinned Meteor constructors declare none, and search accepts module IDs.
 - [x] Route right-clicked modules to Horizon's typed Merizon settings page and show translated module descriptions on hover.
 - [x] Persist draggable category-window positions through Horizon config files.
 - [x] Add typed GUI options for window width, module row height, reset spacing, columns per row, and search result count.
 - [x] Clip category rows to the screen and support scrolling through each category's module list.
-- [ ] Port module detail screens and typed setting editors.
+- [ ] Port per-module detail screens and typed setting editors.
 - [ ] Port favorites, keybind editing, tabs, HUD, friends, macros and profiles UI.
 - [ ] Port Xray, ESP, BowAimbot and the selected additional Meteor modules.
 - [ ] Verify behavior in Minecraft 26.4.1 with the pinned Horizon nightly.

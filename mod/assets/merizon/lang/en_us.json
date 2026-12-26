@@ -166,6 +166,8 @@
   "merizon.tooltip.gui.columns": "Number of category windows per row when Reset arranges the layout.",
   "merizon.setting.gui.search_result_count": "Search result count",
   "merizon.tooltip.gui.search_result_count": "Maximum number of module title or setting matches shown per section, from 1 to 12.",
+  "merizon.gui.search.favorites": "Favorites",
   "merizon.gui.search.modules": "Modules",
-  "merizon.gui.search.settings": "Settings"
+  "merizon.gui.search.settings": "Settings",
+  "merizon.gui.favorite.tooltip": "Click the star to add or remove this module from Favorites."
 }

@@ -11,6 +11,7 @@ use mod_api::{
     ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, SettingSpec,
     Text,
 };
+use std::collections::BTreeSet;
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},
@@ -24,6 +25,7 @@ const SEARCH_RESULT_LIMIT: usize = 8;
 const SEARCH_FIELD_Y: f32 = 39.0;
 const SEARCH_ROWS_Y: f32 = 62.0;
 const LAYOUT_FILE: &str = "gui-layout.txt";
+const FAVORITES_FILE: &str = "favorites.txt";
 const CATEGORIES: [core::Category; 6] = [
     core::Category::Combat,
     core::Category::Player,
@@ -52,6 +54,7 @@ struct Menu {
     columns: usize,
     search_result_limit: usize,
     setting_specs: Vec<SettingSpec>,
+    favorites: BTreeSet<String>,
     windows: Vec<Window>,
     search: Widgets,
     search_field: WidgetId,
@@ -117,6 +120,7 @@ impl Menu {
             columns: options.columns,
             search_result_limit: options.search_result_limit,
             setting_specs: crate::config::setting_specs(),
+            favorites: load_favorites(host),
             windows,
             search,
             search_field,
@@ -181,6 +185,11 @@ impl Menu {
             .search
             .text_field(self.search_field)
             .map_or("", TextField::value);
+        let favorites = if query.trim().is_empty() {
+            search_favorites(&self.favorites, self.search_result_limit)
+        } else {
+            Vec::new()
+        };
         let titles = search_modules_with_limit(query, self.search_result_limit)
             .into_iter()
             .map(|module| SearchMatch {
@@ -194,7 +203,17 @@ impl Menu {
             self.search_result_limit,
             |key| host.translate(key),
         );
-        SearchResults { titles, settings }
+        SearchResults {
+            favorites,
+            titles,
+            settings,
+        }
+    }
+
+    fn toggle_favorite(&mut self, host: &dyn ClientHost, module_id: &str) {
+        if toggle_favorite_id(&mut self.favorites, module_id).is_some() {
+            save_favorites(host, &self.favorites);
+        }
     }
 }
 
@@ -204,17 +223,20 @@ struct SearchMatch {
 }
 
 struct SearchResults {
+    favorites: Vec<SearchMatch>,
     titles: Vec<SearchMatch>,
     settings: Vec<SearchMatch>,
 }
 
 impl SearchResults {
     fn row_count(&self) -> usize {
-        self.titles.len() + self.settings.len()
+        self.favorites.len() + self.titles.len() + self.settings.len()
     }
 
     fn section_count(&self) -> usize {
-        usize::from(!self.titles.is_empty()) + usize::from(!self.settings.is_empty())
+        usize::from(!self.favorites.is_empty())
+            + usize::from(!self.titles.is_empty())
+            + usize::from(!self.settings.is_empty())
     }
 
     fn panel_height(&self) -> f32 {
@@ -446,6 +468,69 @@ fn save_layout(host: &dyn ClientHost, windows: &[Window]) {
         .write(&path, serialize_layout(windows).as_bytes());
 }
 
+fn parse_favorites(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|id| core::get(id).is_some())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn toggle_favorite_id(favorites: &mut BTreeSet<String>, module_id: &str) -> Option<bool> {
+    core::get(module_id)?;
+    if favorites.remove(module_id) {
+        Some(false)
+    } else {
+        favorites.insert(module_id.to_owned());
+        Some(true)
+    }
+}
+
+fn serialize_favorites(favorites: &BTreeSet<String>) -> String {
+    favorites.iter().map(|id| format!("{id}\n")).collect()
+}
+
+fn load_favorites(host: &dyn ClientHost) -> BTreeSet<String> {
+    let Ok(path) = ConfigPath::new(FAVORITES_FILE) else {
+        return BTreeSet::new();
+    };
+    let Ok(bytes) = host.config_files().read(&path) else {
+        return BTreeSet::new();
+    };
+    let Ok(text) = String::from_utf8(bytes) else {
+        return BTreeSet::new();
+    };
+    parse_favorites(&text)
+}
+
+fn save_favorites(host: &dyn ClientHost, favorites: &BTreeSet<String>) {
+    let Ok(path) = ConfigPath::new(FAVORITES_FILE) else {
+        return;
+    };
+    let _ = host
+        .config_files()
+        .write(&path, serialize_favorites(favorites).as_bytes());
+}
+
+fn search_favorites(favorites: &BTreeSet<String>, limit: usize) -> Vec<SearchMatch> {
+    let mut matches = core::MODULES
+        .iter()
+        .filter(|module| favorites.contains(module.id))
+        .map(|module| SearchMatch {
+            module,
+            setting_title: None,
+        })
+        .collect::<Vec<_>>();
+    matches.sort_by(|left, right| {
+        left.module
+            .label
+            .to_lowercase()
+            .cmp(&right.module.label.to_lowercase())
+    });
+    matches.truncate(limit);
+    matches
+}
+
 /// Returns the closest module titles, with the same deliberately permissive ranking used by
 /// Meteor's module search. Its default result limit is eight.
 fn search_modules_with_limit(query: &str, limit: usize) -> Vec<&'static core::Module> {
@@ -545,17 +630,17 @@ fn weighted_search_distance(query: &str, candidate: &str) -> usize {
     previous[candidate.len()]
 }
 
-fn search_result_at(menu: &Menu, host: &dyn ClientHost, mouse: [f32; 2]) -> Option<&'static str> {
-    let results = menu.search_results(host);
-    search_result_id(&results, menu.search_x(), menu.height, mouse)
+struct SearchHit {
+    module_id: &'static str,
+    favorite_button: bool,
 }
 
-fn search_result_id(
+fn search_result_hit(
     results: &SearchResults,
     panel_x: f32,
     screen_height: f32,
     mouse: [f32; 2],
-) -> Option<&'static str> {
+) -> Option<SearchHit> {
     if mouse[0] < panel_x
         || mouse[0] >= panel_x + SEARCH_W
         || mouse[1] < SEARCH_ROWS_Y
@@ -563,25 +648,28 @@ fn search_result_id(
     {
         return None;
     }
+    let favorite_button = favorite_button_contains(mouse[0], panel_x, SEARCH_W);
     let mut y = SEARCH_ROWS_Y;
-    if !results.titles.is_empty() {
+    for section in [&results.favorites, &results.titles, &results.settings] {
+        if section.is_empty() {
+            continue;
+        }
         y += ROW_H;
-        let end = y + results.titles.len() as f32 * ROW_H;
+        let end = y + section.len() as f32 * ROW_H;
         if mouse[1] >= y && mouse[1] < end {
             let index = ((mouse[1] - y) / ROW_H) as usize;
-            return results.titles.get(index).map(|result| result.module.id);
+            return section.get(index).map(|result| SearchHit {
+                module_id: result.module.id,
+                favorite_button,
+            });
         }
         y = end;
     }
-    if !results.settings.is_empty() {
-        y += ROW_H;
-        let end = y + results.settings.len() as f32 * ROW_H;
-        if mouse[1] >= y && mouse[1] < end {
-            let index = ((mouse[1] - y) / ROW_H) as usize;
-            return results.settings.get(index).map(|result| result.module.id);
-        }
-    }
     None
+}
+
+fn favorite_button_contains(mouse_x: f32, row_x: f32, row_width: f32) -> bool {
+    mouse_x >= row_x + row_width - ROW_H && mouse_x < row_x + row_width
 }
 
 fn search_panel_contains(menu: &Menu, host: &dyn ClientHost, mouse: [f32; 2]) -> bool {
@@ -700,33 +788,16 @@ impl MenuState {
                         if active { 0xFFFFFFFF } else { 0xFFAAAAAA },
                         false,
                     );
+                    let favorite = menu.favorites.contains(module.id);
+                    event.draw.text(
+                        if favorite { "★" } else { "☆" },
+                        [window.x + menu.window_width - ROW_H + 4.0, y + 4.0],
+                        if favorite { 0xFFFFD15C } else { 0xFF777777 },
+                        false,
+                    );
                 }
                 let _ = event.draw.pop_clip();
             }
-        }
-
-        if let Some(module) = menu
-            .windows
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(index, window)| {
-                let body_height =
-                    window_body_height(&menu.windows, index, menu.window_width, height);
-                Self::module_at(
-                    *window,
-                    event.screen.mouse,
-                    menu.window_width,
-                    menu.row_height,
-                    body_height,
-                )
-                .and_then(core::get)
-            })
-        {
-            let _ = event.draw.gui_tooltip(
-                &[Text::translate(module.description, Vec::new())],
-                event.screen.mouse,
-            );
         }
 
         let search_x = menu.search_x();
@@ -756,57 +827,88 @@ impl MenuState {
                 .is_ok()
         {
             let mut y = SEARCH_ROWS_Y;
-            if !results.titles.is_empty() {
-                let section = host
-                    .translate("merizon.gui.search.modules")
-                    .unwrap_or_else(|| "Modules".to_owned());
-                event
-                    .draw
-                    .text(&section, [search_x + 5.0, y + 4.0], 0xFFE0E0E0, false);
-                y += ROW_H;
-                for result in &results.titles {
-                    let active = core::enabled(host, result.module.id).unwrap_or(false);
-                    if active {
-                        event
-                            .draw
-                            .fill([search_x + 1.0, y, SEARCH_W - 2.0, ROW_H], 0x80507030);
-                    }
-                    event.draw.text(
-                        result.module.label,
-                        [search_x + 5.0, y + 4.0],
-                        if active { 0xFFFFFFFF } else { 0xFFAAAAAA },
-                        false,
-                    );
-                    y += ROW_H;
+            for (key, entries) in [
+                ("merizon.gui.search.favorites", &results.favorites),
+                ("merizon.gui.search.modules", &results.titles),
+                ("merizon.gui.search.settings", &results.settings),
+            ] {
+                if entries.is_empty() {
+                    continue;
                 }
-            }
-            if !results.settings.is_empty() {
-                let section = host
-                    .translate("merizon.gui.search.settings")
-                    .unwrap_or_else(|| "Settings".to_owned());
+                let section = host.translate(key).unwrap_or_else(|| match key {
+                    "merizon.gui.search.favorites" => "Favorites".to_owned(),
+                    "merizon.gui.search.modules" => "Modules".to_owned(),
+                    _ => "Settings".to_owned(),
+                });
                 event
                     .draw
                     .text(&section, [search_x + 5.0, y + 4.0], 0xFFE0E0E0, false);
                 y += ROW_H;
-                for result in &results.settings {
+                for result in entries {
                     let active = core::enabled(host, result.module.id).unwrap_or(false);
                     if active {
                         event
                             .draw
                             .fill([search_x + 1.0, y, SEARCH_W - 2.0, ROW_H], 0x80507030);
                     }
-                    let title = result.setting_title.as_deref().unwrap_or_default();
-                    let label = format!("{} · {title}", result.module.label);
+                    let label = result.setting_title.as_ref().map_or_else(
+                        || result.module.label.to_owned(),
+                        |title| format!("{} · {title}", result.module.label),
+                    );
                     event.draw.text(
                         &label,
                         [search_x + 5.0, y + 4.0],
                         if active { 0xFFFFFFFF } else { 0xFFAAAAAA },
                         false,
                     );
+                    let favorite = menu.favorites.contains(result.module.id);
+                    event.draw.text(
+                        if favorite { "★" } else { "☆" },
+                        [search_x + SEARCH_W - ROW_H + 4.0, y + 4.0],
+                        if favorite { 0xFFFFD15C } else { 0xFF777777 },
+                        false,
+                    );
                     y += ROW_H;
                 }
             }
             let _ = event.draw.pop_clip();
+        }
+
+        let hovered = search_result_hit(&results, search_x, height, event.screen.mouse)
+            .map(|hit| (core::get(hit.module_id), hit.favorite_button))
+            .or_else(|| {
+                menu.windows
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .find_map(|(index, window)| {
+                        let body_height =
+                            window_body_height(&menu.windows, index, menu.window_width, height);
+                        Self::module_at(
+                            *window,
+                            event.screen.mouse,
+                            menu.window_width,
+                            menu.row_height,
+                            body_height,
+                        )
+                        .map(|id| {
+                            (
+                                core::get(id),
+                                favorite_button_contains(
+                                    event.screen.mouse[0],
+                                    window.x,
+                                    menu.window_width,
+                                ),
+                            )
+                        })
+                    })
+            });
+        if let Some((Some(module), favorite_button)) = hovered {
+            let mut lines = vec![Text::translate(module.description, Vec::new())];
+            if favorite_button {
+                lines.push(Text::translate("merizon.gui.favorite.tooltip", Vec::new()));
+            }
+            let _ = event.draw.gui_tooltip(&lines, event.screen.mouse);
         }
     }
 
@@ -833,13 +935,22 @@ impl MenuState {
             return Flow::Cancel;
         }
         if search_panel_contains(menu, host, mouse) {
-            if let Some(id) = search_result_at(menu, host, mouse) {
-                match event.button {
-                    0 => {
-                        core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
+            let results = menu.search_results(host);
+            if let Some(hit) = search_result_hit(&results, menu.search_x(), menu.height, mouse) {
+                if event.button == 0 && hit.favorite_button {
+                    menu.toggle_favorite(host, hit.module_id);
+                } else {
+                    match event.button {
+                        0 => {
+                            core::set_enabled(
+                                host,
+                                hit.module_id,
+                                !core::enabled(host, hit.module_id).unwrap_or(false),
+                            );
+                        }
+                        1 => self.settings.store(true, Ordering::Relaxed),
+                        _ => {}
                     }
-                    1 => self.settings.store(true, Ordering::Relaxed),
-                    _ => {}
                 }
             }
             return Flow::Cancel;
@@ -857,23 +968,37 @@ impl MenuState {
             return Flow::Cancel;
         }
         if event.button == 0 || event.button == 1 {
-            for (index, window) in menu.windows.iter().enumerate().rev() {
-                let body_height =
-                    window_body_height(&menu.windows, index, menu.window_width, menu.height);
-                if let Some(id) = Self::module_at(
-                    *window,
-                    mouse,
-                    menu.window_width,
-                    menu.row_height,
-                    body_height,
-                ) {
-                    if event.button == 0 {
-                        core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
-                    } else {
-                        self.settings.store(true, Ordering::Relaxed);
-                    }
-                    return Flow::Cancel;
+            let selected = menu
+                .windows
+                .iter()
+                .enumerate()
+                .rev()
+                .find_map(|(index, window)| {
+                    let body_height =
+                        window_body_height(&menu.windows, index, menu.window_width, menu.height);
+                    Self::module_at(
+                        *window,
+                        mouse,
+                        menu.window_width,
+                        menu.row_height,
+                        body_height,
+                    )
+                    .map(|id| {
+                        (
+                            id,
+                            favorite_button_contains(mouse[0], window.x, menu.window_width),
+                        )
+                    })
+                });
+            if let Some((id, favorite_button)) = selected {
+                if event.button == 0 && favorite_button {
+                    menu.toggle_favorite(host, id);
+                } else if event.button == 0 {
+                    core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
+                } else {
+                    self.settings.store(true, Ordering::Relaxed);
                 }
+                return Flow::Cancel;
             }
         }
         Flow::Continue
@@ -1085,6 +1210,7 @@ mod tests {
             .collect::<Vec<_>>();
         let setting_results = search_setting_matches("a", &specs, 3, |_| None);
         let results = SearchResults {
+            favorites: Vec::new(),
             titles: title_results,
             settings: setting_results,
         };
@@ -1097,6 +1223,7 @@ mod tests {
     #[test]
     fn search_result_hit_testing_skips_section_headers_and_respects_screen_clip() {
         let results = SearchResults {
+            favorites: Vec::new(),
             titles: vec![
                 SearchMatch {
                     module: core::get("xray").unwrap(),
@@ -1112,22 +1239,108 @@ mod tests {
                 setting_title: Some("Blocks Per Pixel".to_owned()),
             }],
         };
-        assert_eq!(search_result_id(&results, 20.0, 200.0, [21.0, 62.0]), None);
         assert_eq!(
-            search_result_id(&results, 20.0, 200.0, [21.0, 80.0]),
+            search_result_hit(&results, 20.0, 200.0, [21.0, 62.0]).map(|hit| hit.module_id),
+            None
+        );
+        assert_eq!(
+            search_result_hit(&results, 20.0, 200.0, [21.0, 80.0]).map(|hit| hit.module_id),
             Some("xray")
         );
         assert_eq!(
-            search_result_id(&results, 20.0, 200.0, [21.0, 98.0]),
+            search_result_hit(&results, 20.0, 200.0, [21.0, 98.0]).map(|hit| hit.module_id),
             Some("zoom")
         );
-        assert_eq!(search_result_id(&results, 20.0, 200.0, [21.0, 116.0]), None);
         assert_eq!(
-            search_result_id(&results, 20.0, 140.0, [21.0, 134.0]),
+            search_result_hit(&results, 20.0, 200.0, [21.0, 116.0]).map(|hit| hit.module_id),
+            None
+        );
+        assert_eq!(
+            search_result_hit(&results, 20.0, 140.0, [21.0, 134.0]).map(|hit| hit.module_id),
             Some("minimap")
         );
-        assert_eq!(search_result_id(&results, 20.0, 134.0, [21.0, 134.0]), None);
-        assert_eq!(search_result_id(&results, 20.0, 200.0, [19.0, 80.0]), None);
+        assert_eq!(
+            search_result_hit(&results, 20.0, 134.0, [21.0, 134.0]).map(|hit| hit.module_id),
+            None
+        );
+        assert_eq!(
+            search_result_hit(&results, 20.0, 200.0, [19.0, 80.0]).map(|hit| hit.module_id),
+            None
+        );
+        assert!(
+            search_result_hit(&results, 20.0, 200.0, [207.0, 80.0])
+                .is_some_and(|hit| hit.favorite_button)
+        );
+        assert!(
+            search_result_hit(&results, 20.0, 200.0, [205.0, 80.0])
+                .is_some_and(|hit| !hit.favorite_button)
+        );
+    }
+
+    #[test]
+    fn favorites_round_trip_only_known_module_ids() {
+        let favorites = parse_favorites("zoom\nnot-a-module\nxray\nzoom\n\n");
+        assert_eq!(
+            favorites,
+            BTreeSet::from(["xray".to_owned(), "zoom".to_owned()])
+        );
+        assert_eq!(parse_favorites(&serialize_favorites(&favorites)), favorites);
+    }
+
+    #[test]
+    fn favorite_toggle_adds_and_removes_known_ids_only() {
+        let mut favorites = BTreeSet::new();
+        assert_eq!(toggle_favorite_id(&mut favorites, "zoom"), Some(true));
+        assert_eq!(toggle_favorite_id(&mut favorites, "unknown"), None);
+        assert_eq!(toggle_favorite_id(&mut favorites, "zoom"), Some(false));
+        assert!(favorites.is_empty());
+    }
+
+    #[test]
+    fn empty_search_lists_favorites_alphabetically_with_the_search_limit() {
+        let favorites =
+            BTreeSet::from(["zoom".to_owned(), "xray".to_owned(), "auto-walk".to_owned()]);
+        let results = search_favorites(&favorites, 2);
+        assert_eq!(
+            results
+                .iter()
+                .map(|result| result.module.id)
+                .collect::<Vec<_>>(),
+            ["auto-walk", "xray"]
+        );
+    }
+
+    #[test]
+    fn favorite_section_hit_testing_separates_stars_from_module_actions() {
+        let results = SearchResults {
+            favorites: vec![SearchMatch {
+                module: core::get("xray").unwrap(),
+                setting_title: None,
+            }],
+            titles: vec![SearchMatch {
+                module: core::get("zoom").unwrap(),
+                setting_title: None,
+            }],
+            settings: vec![SearchMatch {
+                module: core::get("minimap").unwrap(),
+                setting_title: Some("Blocks Per Pixel".to_owned()),
+            }],
+        };
+        let favorite_star = search_result_hit(&results, 20.0, 240.0, [207.0, 80.0]).unwrap();
+        assert_eq!(favorite_star.module_id, "xray");
+        assert!(favorite_star.favorite_button);
+        let favorite_module = search_result_hit(&results, 20.0, 240.0, [30.0, 80.0]).unwrap();
+        assert_eq!(favorite_module.module_id, "xray");
+        assert!(!favorite_module.favorite_button);
+        assert!(search_result_hit(&results, 20.0, 240.0, [30.0, 98.0]).is_none());
+        assert_eq!(
+            search_result_hit(&results, 20.0, 240.0, [30.0, 116.0]).map(|hit| hit.module_id),
+            Some("zoom")
+        );
+        assert_eq!(
+            search_result_hit(&results, 20.0, 240.0, [30.0, 152.0]).map(|hit| hit.module_id),
+            Some("minimap")
+        );
     }
 
     #[test]
