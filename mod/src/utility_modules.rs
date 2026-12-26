@@ -2,12 +2,12 @@
 
 use mod_api::{
     BlockScreenEffect, CameraOverlay, CameraPoseEvent, ClickInput, ClientClickInputEvent,
-    ClientHost, ConfigFileError, ConfigPath, EntityOutlineEvent, GuiLayerPreEvent, Identifier,
-    LoopContext, MovementInputEvent, NightVisionScaleEvent, PlaySoundEvent, PlayerTurnEvent,
-    RenderHandEvent, RenderNameTagEvent, SkyEnvironmentEvent, SoundSource,
+    ClientHost, ConfigFileError, ConfigPath, EntityOutlineEvent, GuiLayerPreEvent, Hand,
+    Identifier, ItemKey, LoopContext, MovementInputEvent, NightVisionScaleEvent, PlaySoundEvent,
+    PlayerTurnEvent, RenderHandEvent, RenderNameTagEvent, SkyEnvironmentEvent, SoundSource,
     SubmitCustomGeometryEvent, TickTargetMillisEvent, WorldDepth, WorldLine, WorldQuad,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Mutex;
 
 use crate::config;
@@ -460,6 +460,105 @@ pub fn hud_layer(host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) {
 }
 
 #[derive(Default)]
+pub struct FastUseRules {
+    loaded: bool,
+    ids: BTreeSet<String>,
+    item_keys: HashSet<ItemKey>,
+}
+
+pub fn load_fast_use_rules(host: &dyn ClientHost, rules: &Mutex<FastUseRules>) {
+    let Ok(mut rules) = rules.lock() else {
+        return;
+    };
+    if rules.loaded {
+        return;
+    }
+    let Ok(path) = ConfigPath::new("fast_use_items.txt") else {
+        return;
+    };
+    let bytes = match host.config_files().read(&path) {
+        Ok(bytes) => bytes,
+        Err(ConfigFileError::NotFound) => {
+            rules.loaded = true;
+            return;
+        }
+        Err(_) => return,
+    };
+    let ids = parse_item_ids(&String::from_utf8_lossy(&bytes));
+    rules.item_keys = ids
+        .iter()
+        .filter_map(|id| Identifier::parse(id).ok())
+        .filter_map(|id| host.item_key(&id))
+        .collect();
+    rules.ids = ids;
+    rules.loaded = true;
+}
+
+pub fn fast_use_item_ids(rules: &Mutex<FastUseRules>) -> Vec<String> {
+    rules
+        .lock()
+        .map(|rules| rules.ids.iter().cloned().collect())
+        .unwrap_or_default()
+}
+
+pub fn fast_use_rules_loaded(rules: &Mutex<FastUseRules>) -> bool {
+    rules.lock().is_ok_and(|rules| rules.loaded)
+}
+
+pub fn update_fast_use_item(
+    host: &dyn ClientHost,
+    rules: &Mutex<FastUseRules>,
+    item_id: &str,
+    selected: bool,
+) -> Result<bool, String> {
+    let item = Identifier::parse(item_id)
+        .map_err(|_| format!("Invalid item id {item_id:?}; use namespace:path"))?;
+    let item_key = host.item_key(&item);
+    if selected && item_key.is_none() {
+        return Err(format!("Unknown item id {item_id:?}"));
+    }
+    let item_id = item.to_string();
+    load_fast_use_rules(host, rules);
+    let mut guard = rules
+        .lock()
+        .map_err(|_| "Fast Use item list is unavailable".to_owned())?;
+    if !guard.loaded {
+        return Err("Could not read fast_use_items.txt; no changes were saved".to_owned());
+    }
+    let mut ids = guard.ids.clone();
+    let mut item_keys = guard.item_keys.clone();
+    let changed = if selected {
+        if let Some(item_key) = item_key {
+            item_keys.insert(item_key);
+        }
+        ids.insert(item_id)
+    } else {
+        if let Some(item_key) = item_key {
+            item_keys.remove(&item_key);
+        }
+        ids.remove(&item_id)
+    };
+    if !changed {
+        return Ok(false);
+    }
+    let path = ConfigPath::new("fast_use_items.txt").map_err(|error| error.to_string())?;
+    let text = serialize_ids(&ids);
+    host.config_files()
+        .write(&path, text.as_bytes())
+        .map_err(|error| error.to_string())?;
+    guard.ids = ids;
+    guard.item_keys = item_keys;
+    Ok(true)
+}
+
+fn parse_item_ids(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter_map(|line| Identifier::parse(line.trim()).ok())
+        .map(|id| id.to_string())
+        .collect()
+}
+
+#[derive(Default)]
 pub struct SoundBlockerRules {
     loaded: bool,
     ids: BTreeSet<String>,
@@ -500,6 +599,9 @@ pub fn update_sound_blocker_rule(
     let mut guard = rules
         .lock()
         .map_err(|_| "Sound Blocker list is unavailable".to_owned())?;
+    if !guard.loaded {
+        return Err("Could not read sounds.txt; no changes were saved".to_owned());
+    }
     let mut ids = guard.ids.clone();
     let changed = if blocked {
         ids.insert(sound)
@@ -510,7 +612,7 @@ pub fn update_sound_blocker_rule(
         return Ok(false);
     }
     let path = ConfigPath::new("sounds.txt").map_err(|error| error.to_string())?;
-    let text = serialize_sound_ids(&ids);
+    let text = serialize_ids(&ids);
     host.config_files()
         .write(&path, text.as_bytes())
         .map_err(|error| error.to_string())?;
@@ -523,6 +625,10 @@ pub fn sound_blocker_ids(rules: &Mutex<SoundBlockerRules>) -> Vec<String> {
         .lock()
         .map(|rules| rules.ids.iter().cloned().collect())
         .unwrap_or_default()
+}
+
+pub fn sound_blocker_rules_loaded(rules: &Mutex<SoundBlockerRules>) -> bool {
+    rules.lock().is_ok_and(|rules| rules.loaded)
 }
 
 pub fn sound_blocker(
@@ -564,7 +670,7 @@ fn parse_sound_ids(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn serialize_sound_ids(ids: &BTreeSet<String>) -> String {
+fn serialize_ids(ids: &BTreeSet<String>) -> String {
     ids.iter().map(|id| format!("{id}\n")).collect()
 }
 
@@ -657,7 +763,11 @@ pub fn timer(host: &dyn ClientHost, event: &mut TickTargetMillisEvent) {
     }
 }
 
-pub fn click_input(host: &dyn ClientHost, event: &mut ClientClickInputEvent) -> Option<ClickInput> {
+pub fn click_input(
+    host: &dyn ClientHost,
+    event: &mut ClientClickInputEvent,
+    fast_use_rules: &Mutex<FastUseRules>,
+) -> Option<ClickInput> {
     let fast_use = config::enabled(host, config::FAST_USE_ENABLED);
     let break_delay = config::enabled(host, config::BREAK_DELAY_ENABLED);
     if !fast_use && !break_delay {
@@ -665,7 +775,29 @@ pub fn click_input(host: &dyn ClientHost, event: &mut ClientClickInputEvent) -> 
     }
     let mut input = event.vanilla;
     if fast_use {
-        let cooldown = config::number(host, config::FAST_USE_COOLDOWN, 0.0).clamp(0.0, 4.0) as i32;
+        let mode = config::choice(host, config::FAST_USE_MODE, 0);
+        let (item_selected, block_item) = if mode == 0 {
+            (false, false)
+        } else {
+            let held = Hand::BOTH.map(|hand| host.local_held_stack(hand));
+            let selected_items = fast_use_rules.lock().ok();
+            let item_selected = held.iter().flatten().any(|stack| {
+                selected_items
+                    .as_ref()
+                    .is_some_and(|rules| rules.item_keys.contains(&stack.item()))
+            });
+            let block_item = config::enabled(host, config::FAST_USE_BLOCKS)
+                && held
+                    .iter()
+                    .flatten()
+                    .any(|stack| host.item_block(stack.item()).is_some());
+            (item_selected, block_item)
+        };
+        let cooldown = if fast_use_applies(mode, item_selected, block_item) {
+            config::number(host, config::FAST_USE_COOLDOWN, 0.0).clamp(0.0, 4.0) as i32
+        } else {
+            4
+        };
         input.right_click_delay = cooldown;
         input.use_delay = cooldown as u32;
     }
@@ -674,6 +806,10 @@ pub fn click_input(host: &dyn ClientHost, event: &mut ClientClickInputEvent) -> 
             config::number(host, config::BREAK_DELAY_TICKS, 0.0).clamp(0.0, 5.0) as i32;
     }
     Some(input)
+}
+
+fn fast_use_applies(mode: u32, item_selected: bool, block_item: bool) -> bool {
+    mode == 0 || item_selected || block_item
 }
 
 pub fn anti_afk(host: &mut dyn ClientHost) {
@@ -744,8 +880,9 @@ pub fn auto_clicker(
 #[cfg(test)]
 mod tests {
     use super::{
-        block_shape_geometry, collision_intersects, has_support_from, parse_sound_ids,
-        serialize_sound_ids, should_spider_climb, sound_blocker_matches, sound_id_is_blocked,
+        block_shape_geometry, collision_intersects, fast_use_applies, has_support_from,
+        parse_item_ids, parse_sound_ids, serialize_ids, should_spider_climb, sound_blocker_matches,
+        sound_id_is_blocked,
     };
     use std::collections::BTreeSet;
 
@@ -815,7 +952,27 @@ mod tests {
         );
         assert!(sound_id_is_blocked(&ids, "minecraft:ui.button.click"));
         assert!(!sound_id_is_blocked(&ids, "minecraft:entity.pig.ambient"));
-        assert_eq!(parse_sound_ids(&serialize_sound_ids(&ids)), ids);
+        assert_eq!(parse_sound_ids(&serialize_ids(&ids)), ids);
+    }
+
+    #[test]
+    fn fast_use_item_ids_are_validated_deduplicated_and_round_trip() {
+        let ids = parse_item_ids(
+            "minecraft:apple\ninvalid item id\nminecraft:apple\nother:custom_item\n",
+        );
+        assert_eq!(
+            ids,
+            BTreeSet::from(["minecraft:apple".to_owned(), "other:custom_item".to_owned(),])
+        );
+        assert_eq!(parse_item_ids(&serialize_ids(&ids)), ids);
+    }
+
+    #[test]
+    fn fast_use_some_mode_only_matches_selected_items_and_enabled_blocks() {
+        assert!(fast_use_applies(0, false, false));
+        assert!(fast_use_applies(1, true, false));
+        assert!(fast_use_applies(1, false, true));
+        assert!(!fast_use_applies(1, false, false));
     }
 
     #[test]

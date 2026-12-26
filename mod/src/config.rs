@@ -1,6 +1,8 @@
 //! Merizon settings, key mappings and translation keys.
 
-use mod_api::{ClientHost, KeyConflictContext, KeyRegistration, Registrar, SettingSpec};
+use mod_api::{
+    ClientHost, KeyConflictContext, KeyRegistration, Registrar, SettingSpec, SettingValue,
+};
 
 pub const MOD_ID: &str = "merizon";
 
@@ -107,6 +109,12 @@ pub const AUTO_CLICKER_RIGHT_MODE: &str = "player.auto_clicker_right_mode";
 pub const AUTO_CLICKER_RIGHT_DELAY: &str = "player.auto_clicker_right_delay";
 pub const FAST_USE_ENABLED: &str = "player.fast_use";
 pub const FAST_USE_COOLDOWN: &str = "player.fast_use_cooldown";
+pub const FAST_USE_MODE: &str = "player.fast_use_mode";
+pub const FAST_USE_BLOCKS: &str = "player.fast_use_blocks";
+pub const FAST_USE_MODE_OPTIONS: [&str; 2] = [
+    "merizon.setting.player.fast_use.all",
+    "merizon.setting.player.fast_use.some",
+];
 
 pub const KEY_ZOOM: &str = "zoom";
 pub const KEY_MINIMAP: &str = "minimap_toggle";
@@ -389,6 +397,14 @@ pub fn setting_specs() -> Vec<SettingSpec> {
         ),
         range(AUTO_CLICKER_RIGHT_DELAY, 0.0, 60.0, 1.0, 2.0),
         toggle(FAST_USE_ENABLED, false),
+        SettingSpec::choice(
+            FAST_USE_MODE,
+            "merizon.setting.player.fast_use_mode",
+            FAST_USE_MODE_OPTIONS,
+            0,
+        )
+        .tooltip("merizon.tooltip.player.fast_use_mode"),
+        toggle(FAST_USE_BLOCKS, false).tooltip("merizon.tooltip.player.fast_use_blocks"),
         range(FAST_USE_COOLDOWN, 0.0, 4.0, 1.0, 0.0),
     ];
     specs.into()
@@ -407,7 +423,11 @@ pub fn register(reg: &mut dyn Registrar) {
     ] {
         let _ = reg.categorize_setting(key, "merizon.category.gui");
     }
+    for key in [FAST_USE_MODE, FAST_USE_BLOCKS, FAST_USE_COOLDOWN] {
+        let _ = reg.categorize_setting(key, "merizon.category.player");
+    }
     crate::core::register_categories(reg);
+    let _ = reg.show_setting_when_choice(FAST_USE_BLOCKS, FAST_USE_MODE, SettingValue::Choice(1));
 
     for key in [
         KeyRegistration::new(KEY_ZOOM, "key.keyboard.c")

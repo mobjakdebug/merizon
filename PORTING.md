@@ -21,14 +21,14 @@ Fabric replacement.
 | Movement | Spider | `client_tick_post`, local velocity and collision reads | Matches Meteor's horizontal-collision check and 0.2 blocks/tick upward-velocity threshold; the climb-speed setting is capped at 1000 for Horizon's finite range control |
 | Movement | Sprint | `movement_input` | Requests sprint through vanilla eligibility; optional stationary request |
 | Player | AutoClicker | `client_tick_post`, `client_click_input` | Press/hold input modes and independent delays; screen behavior and module lifecycle are simplified |
-| Player | FastUse | `client_click_input` | All-item use cooldown; Meteor's selected-item mode is not implemented |
+| Player | FastUse | `client_click_input`, Horizon config files | All/Some modes, selected item IDs and block items; `/merizon fastuse list|add|remove` manages the sorted `fast_use_items.txt` list |
 | Misc | Sound Blocker | `play_sound`, Horizon config files | Blocks selected mixer sources and exact sound IDs; paginated `/merizon sound list [page]` plus `block` and `unblock` manage the sorted `sounds.txt` list, with an IDs-only source option |
 | Player | Liquid Interact | `client_tick_pre`, `ClientHost::set_targeting` | Enables the ordinary client pick to include source and flowing fluids. Meteor retries a fluid pick after an ordinary-target miss; Horizon's targeting setting makes fluid-aware picks part of the ordinary target selection. |
 | World | Timer | `tick_target_millis` | Client tick speed only; does not change server tick rate |
 | Render | TimeChanger | `sky_environment` | Changes client sky time only |
 | Render | WeatherChanger | `sky_environment` | Changes client sky rain/thunder only |
 | Render | Night vision no flicker | `night_vision_scale` | Removes night vision flicker while that effect is active; this is not fullbright |
-| UI | `/merizon` commands | `register_client_commands`, `command` | Status, toggles, zoom factor, module profiles, and paginated Sound Blocker sound-ID list management |
+| UI | `/merizon` commands | `register_client_commands`, `command` | Status, toggles, zoom factor, module profiles, and paginated FastUse and Sound Blocker ID-list management |
 | Input | Keybinds | `register` key mappings, `client_tick_post` | Zoom and minimap toggles plus an unbound, Controls-configurable toggle mapping for each of the 40 catalog modules; modifier choices and bindings persist through Horizon's native keybind storage |
 
 ## Core architecture

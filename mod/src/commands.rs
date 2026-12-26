@@ -5,8 +5,9 @@ use std::sync::Mutex;
 
 use crate::config;
 
-const USAGE: &str = "Merizon: /merizon gui | settings | status | module <id> on|off | sound list [page] | sound block <namespace:path> | sound unblock <namespace:path> | zoom set <1-16>";
+const USAGE: &str = "Merizon: /merizon gui | settings | status | module <id> on|off | fastuse list [page] | fastuse add|remove <namespace:path> | sound list [page] | sound block|unblock <namespace:path> | zoom set <1-16>";
 const SOUND_LIST_PAGE_SIZE: usize = 12;
+const FAST_USE_LIST_PAGE_SIZE: usize = 12;
 
 pub fn register(event: &mut RegisterClientCommandsEvent<'_>) {
     for usage in [
@@ -30,6 +31,9 @@ pub fn register(event: &mut RegisterClientCommandsEvent<'_>) {
         "merizon sound list [page:integer]",
         "merizon sound block <id:id>",
         "merizon sound unblock <id:id>",
+        "merizon fastuse list [page:integer]",
+        "merizon fastuse add <id:id>",
+        "merizon fastuse remove <id:id>",
     ] {
         event.commands.push(Command::new(usage));
     }
@@ -214,6 +218,10 @@ fn sound_command(
                 },
             };
             crate::utility_modules::load_sound_blocker_rules(host, rules);
+            if !crate::utility_modules::sound_blocker_rules_loaded(rules) {
+                reply(host, "Could not read the Sound Blocker ID list");
+                return;
+            }
             let ids = crate::utility_modules::sound_blocker_ids(rules);
             if ids.is_empty() {
                 reply(host, "Merizon Sound Blocker has no selected sound IDs");
@@ -271,9 +279,92 @@ fn sound_command(
     }
 }
 
+fn fast_use_command(
+    host: &mut dyn ClientHost,
+    rules: &Mutex<crate::utility_modules::FastUseRules>,
+    action: Option<&str>,
+    item_id: Option<&str>,
+    extra: Option<&str>,
+) {
+    if extra.is_some() {
+        reply(host, USAGE);
+        return;
+    }
+    match action {
+        Some("list") => {
+            let page = match item_id {
+                None => 1,
+                Some(page) => match page.parse::<usize>() {
+                    Ok(page) if page > 0 => page,
+                    _ => {
+                        reply(host, "Fast Use item-list page must be a positive integer");
+                        return;
+                    }
+                },
+            };
+            crate::utility_modules::load_fast_use_rules(host, rules);
+            if !crate::utility_modules::fast_use_rules_loaded(rules) {
+                reply(host, "Could not read the Fast Use item list");
+                return;
+            }
+            let ids = crate::utility_modules::fast_use_item_ids(rules);
+            if ids.is_empty() {
+                reply(host, "Fast Use has no selected item IDs");
+                return;
+            }
+            let pages = ids.len().div_ceil(FAST_USE_LIST_PAGE_SIZE);
+            if page > pages {
+                reply(
+                    host,
+                    format!("Fast Use item-list page must be from 1 through {pages}"),
+                );
+                return;
+            }
+            let start = (page - 1) * FAST_USE_LIST_PAGE_SIZE;
+            let end = (start + FAST_USE_LIST_PAGE_SIZE).min(ids.len());
+            reply(
+                host,
+                format!(
+                    "Fast Use selected item IDs ({}), page {page}/{pages}: {}",
+                    ids.len(),
+                    ids[start..end].join(", ")
+                ),
+            );
+        }
+        Some("add" | "remove") => {
+            let Some(item_id) = item_id else {
+                reply(host, "Usage: /merizon fastuse add|remove <namespace:item>");
+                return;
+            };
+            let selected = action == Some("add");
+            match crate::utility_modules::update_fast_use_item(host, rules, item_id, selected) {
+                Ok(true) => reply(
+                    host,
+                    format!(
+                        "Fast Use {} {}",
+                        if selected { "added" } else { "removed" },
+                        item_id
+                    ),
+                ),
+                Ok(false) => reply(
+                    host,
+                    format!(
+                        "Fast Use already {} {}",
+                        if selected { "selects" } else { "ignores" },
+                        item_id
+                    ),
+                ),
+                Err(error) => reply(host, format!("Fast Use: {error}")),
+            }
+        }
+        _ => reply(host, USAGE),
+    }
+}
+
 pub fn handle(
     host: &mut dyn ClientHost,
     event: &mut CommandEvent<'_>,
+    fast_use_rules: &Mutex<crate::utility_modules::FastUseRules>,
     sound_rules: &Mutex<crate::utility_modules::SoundBlockerRules>,
 ) -> Flow {
     let command = event.command.trim();
@@ -331,6 +422,7 @@ pub fn handle(
             second,
             third,
         ),
+        Some("fastuse") => fast_use_command(host, fast_use_rules, second, third, words.next()),
         Some("sound") => sound_command(host, sound_rules, second, third, words.next()),
         _ => reply(host, USAGE),
     }
@@ -355,7 +447,7 @@ mod tests {
     }
 
     #[test]
-    fn sound_commands_register_identifier_arguments() {
+    fn item_and_sound_commands_register_typed_arguments() {
         let mut commands = Vec::new();
         {
             let mut event = RegisterClientCommandsEvent {
@@ -377,6 +469,21 @@ mod tests {
             commands
                 .iter()
                 .any(|command| command.usage == "merizon sound list [page:integer]")
+        );
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.usage == "merizon fastuse add <id:id>")
+        );
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.usage == "merizon fastuse remove <id:id>")
+        );
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.usage == "merizon fastuse list [page:integer]")
         );
     }
 }

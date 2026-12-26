@@ -646,6 +646,28 @@ mod tests {
     #[test]
     fn registered_module_settings_map_to_their_module_only() {
         let specs = crate::config::setting_specs();
+        let fast_use_mode = specs
+            .iter()
+            .find(|spec| spec.key == crate::config::FAST_USE_MODE)
+            .expect("Fast Use mode setting");
+        assert!(fast_use_mode.check().is_ok());
+        assert_eq!(
+            fast_use_mode.default_value(),
+            mod_api::SettingValue::Choice(0)
+        );
+        let fast_use_blocks = specs
+            .iter()
+            .find(|spec| spec.key == crate::config::FAST_USE_BLOCKS)
+            .expect("Fast Use blocks setting");
+        assert!(fast_use_blocks.check().is_ok());
+        assert!(setting_belongs_to_module(
+            "fast-use",
+            crate::config::FAST_USE_MODE
+        ));
+        assert!(setting_belongs_to_module(
+            "fast-use",
+            crate::config::FAST_USE_BLOCKS
+        ));
         for module in MODULES {
             assert!(specs.iter().any(|spec| {
                 setting_belongs_to_module(module.id, &spec.key)

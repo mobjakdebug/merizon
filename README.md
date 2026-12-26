@@ -58,7 +58,10 @@ and that instance selected. This changes the instance to the resulting build on 
 - **Client commands** — `/merizon` and `/merizon help` show usage; the commands
   toggle or configure modules without opening the settings screen. `/merizon
   modules` lists the module catalog, and `/merizon module <id> on|off` toggles
-  any catalogued module.
+  any catalogued module. `/merizon fastuse add|remove <item-id>` edits Fast
+  Use's selected-item list, and `/merizon sound block|unblock <sound-id>` edits
+  Sound Blocker's exact-ID list. Both lists have paginated `list` commands and
+  persist in Horizon config files.
 
 The module catalog in `mod/src/core.rs` is Merizon's core registry. It gives
 modules stable IDs, categories, metadata, and a single link to their persisted
