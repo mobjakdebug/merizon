@@ -10,10 +10,11 @@
 - [x] Port source-backed `SafeWalk`, `FreeLook`, and `NameProtect` behavior through movement, camera, and name-tag hooks.
 - [x] Add behavior-backed catalog entries and Horizon hook implementations for `BreakDelay`, `BlockSelection`, `NoRotate`, `SoundBlocker`, `AntiAFK`, `FastClimb`, `ReverseStep`, and a NoRender HUD feature; the catalog now has 40 entries.
 - [ ] Close remaining hook-surface parity gaps: block-breaking cooldown (BreakDelay), incoming rotation packet edits (NoRotate), per-sound ID lists (SoundBlocker), and the unported settings/actions of the other partial modules.
-- [x] Add a focused module search field with case-insensitive, fuzzy-ranked results for the 40-entry catalog.
-- [ ] Match Meteor's setting-title results, search aliases, result-count setting, favorites, and right-click module detail action.
+- [x] Add a focused module search field with case-insensitive, fuzzy-ranked results and a configurable result count.
+- [ ] Match Meteor's setting-title results and aliases, favorites, and right-click module detail action.
 - [x] Persist draggable category-window positions through Horizon config files.
-- [ ] Add user-facing category layout options such as spacing and default arrangement.
+- [x] Add typed GUI options for window width, module row height, reset spacing, columns per row, and search result count.
+- [x] Clip category rows to the screen and support scrolling through each category's module list.
 - [ ] Port module detail screens and typed setting editors.
 - [ ] Port favorites, keybind editing, tabs, HUD, friends, macros and profiles UI.
 - [ ] Port Xray, ESP, BowAimbot and the selected additional Meteor modules.

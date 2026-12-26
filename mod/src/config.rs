@@ -52,6 +52,11 @@ pub const REVERSE_STEP_SPEED: &str = "movement.reverse_step_speed";
 pub const REVERSE_STEP_DISTANCE: &str = "movement.reverse_step_distance";
 pub const NO_CROSSHAIR_ENABLED: &str = "render.no_crosshair";
 pub const NO_POTION_ICONS_ENABLED: &str = "render.no_potion_icons";
+pub const GUI_WINDOW_WIDTH: &str = "gui.window_width";
+pub const GUI_ROW_HEIGHT: &str = "gui.row_height";
+pub const GUI_WINDOW_GAP: &str = "gui.window_gap";
+pub const GUI_COLUMNS: &str = "gui.columns";
+pub const GUI_SEARCH_RESULT_COUNT: &str = "gui.search_result_count";
 
 pub const MINIMAP_ENABLED: &str = "minimap.enabled";
 pub const MINIMAP_SIZE: &str = "minimap.size";
@@ -250,6 +255,11 @@ pub fn register(reg: &mut dyn Registrar) {
         range(REVERSE_STEP_DISTANCE, 0.0, 8.0, 0.1, 3.0),
         toggle(NO_CROSSHAIR_ENABLED, false),
         toggle(NO_POTION_ICONS_ENABLED, false),
+        range(GUI_WINDOW_WIDTH, 120.0, 240.0, 5.0, 150.0),
+        range(GUI_ROW_HEIGHT, 14.0, 30.0, 1.0, 18.0),
+        range(GUI_WINDOW_GAP, 0.0, 40.0, 1.0, 12.0),
+        range(GUI_COLUMNS, 1.0, 6.0, 1.0, 3.0),
+        range(GUI_SEARCH_RESULT_COUNT, 1.0, 12.0, 1.0, 8.0),
         toggle(MINIMAP_ENABLED, DEFAULT_MINIMAP_ENABLED),
         range(
             MINIMAP_SIZE,
@@ -381,6 +391,15 @@ pub fn register(reg: &mut dyn Registrar) {
     ];
     for spec in specs {
         let _ = reg.register_setting(spec);
+    }
+    for key in [
+        GUI_WINDOW_WIDTH,
+        GUI_ROW_HEIGHT,
+        GUI_WINDOW_GAP,
+        GUI_COLUMNS,
+        GUI_SEARCH_RESULT_COUNT,
+    ] {
+        let _ = reg.categorize_setting(key, "merizon.category.gui");
     }
     crate::core::register_categories(reg);
 

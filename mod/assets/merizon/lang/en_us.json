@@ -11,6 +11,7 @@
   "merizon.category.render": "Render",
   "merizon.category.world": "World",
   "merizon.category.misc": "Misc",
+  "merizon.category.gui": "GUI",
 
   "merizon.setting.zoom.enabled": "Zoom",
   "merizon.setting.zoom.enabled.tooltip": "Enable the Zoom module. Hold or toggle the Zoom key to zoom the field of view.",
@@ -154,5 +155,15 @@
   "merizon.setting.render.no_crosshair": "No crosshair",
   "merizon.tooltip.render.no_crosshair": "Hide the vanilla crosshair HUD layer.",
   "merizon.setting.render.no_potion_icons": "No potion icons",
-  "merizon.tooltip.render.no_potion_icons": "Hide the vanilla status-effect HUD layer."
+  "merizon.tooltip.render.no_potion_icons": "Hide the vanilla status-effect HUD layer.",
+  "merizon.setting.gui.window_width": "Window width",
+  "merizon.tooltip.gui.window_width": "Width of each module category window, from 120 to 240 GUI pixels.",
+  "merizon.setting.gui.row_height": "Module row height",
+  "merizon.tooltip.gui.row_height": "Height of each module row, from 14 to 30 GUI pixels.",
+  "merizon.setting.gui.window_gap": "Window gap",
+  "merizon.tooltip.gui.window_gap": "Spacing used when Reset arranges category windows, from 0 to 40 GUI pixels.",
+  "merizon.setting.gui.columns": "Windows per row",
+  "merizon.tooltip.gui.columns": "Number of category windows per row when Reset arranges the layout.",
+  "merizon.setting.gui.search_result_count": "Search result count",
+  "merizon.tooltip.gui.search_result_count": "Maximum number of module title matches shown, from 1 to 12."
 }

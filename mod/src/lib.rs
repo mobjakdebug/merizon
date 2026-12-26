@@ -23,8 +23,9 @@ use mod_api::{
     PlayerTurnEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext, RenderFogEvent,
     RenderNameTagEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
     ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
-    ScreenMouseDraggedPreEvent, ScreenRenderPostEvent, SettingChangedEvent, SkyEnvironmentEvent,
-    SubmitCustomGeometryEvent, Text, TickTargetMillisEvent, Zoom, ZoomEvent,
+    ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
+    SettingChangedEvent, SkyEnvironmentEvent, SubmitCustomGeometryEvent, Text,
+    TickTargetMillisEvent, Zoom, ZoomEvent,
 };
 use std::sync::Mutex;
 
@@ -156,6 +157,13 @@ impl Hooks for Merizon {
         e: &mut ScreenMouseDraggedPreEvent<'_>,
     ) -> Flow {
         self.menu.drag(h, e)
+    }
+    fn screen_mouse_scrolled_pre(
+        &self,
+        h: &dyn ClientHost,
+        e: &mut ScreenMouseScrolledPreEvent<'_>,
+    ) -> Flow {
+        self.menu.scroll(h, e)
     }
     fn screen_key_pressed_pre(
         &self,
