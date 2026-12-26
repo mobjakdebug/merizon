@@ -14,6 +14,7 @@ pub fn register(event: &mut RegisterClientCommandsEvent<'_>) {
         "merizon help",
         "merizon gui",
         "merizon settings",
+        "merizon profile <action:word>",
         "merizon modules",
         "merizon module <id:word> <state:word>",
         "merizon zoom on",
@@ -211,6 +212,20 @@ pub fn handle(host: &mut dyn ClientHost, event: &mut CommandEvent<'_>) -> Flow {
         }
         Some("settings") if second.is_none() => {
             let _ = host.open_mod_settings(config::MOD_ID);
+        }
+        Some("profile") if second == Some("save") && third.is_none() => {
+            let message = match crate::core::save_profile(host) {
+                Ok(()) => "Merizon profile saved".into(),
+                Err(e) => format!("Merizon profile save failed: {e}"),
+            };
+            reply(host, message);
+        }
+        Some("profile") if second == Some("load") && third.is_none() => {
+            let message = match crate::core::load_profile(host) {
+                Ok(()) => "Merizon profile loaded".into(),
+                Err(e) => format!("Merizon profile load failed: {e}"),
+            };
+            reply(host, message);
         }
         Some("modules") if second.is_none() => {
             let line = modules(host);

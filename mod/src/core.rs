@@ -4,7 +4,7 @@
 //! stable module identities and categories so future menus and config tooling can
 //! use the same catalog as the hook implementations.
 
-use mod_api::Registrar;
+use mod_api::{ClientHost, ConfigPath, Registrar};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
@@ -266,6 +266,31 @@ pub fn register_categories(registrar: &mut dyn Registrar) {
     for module in MODULES {
         let _ = registrar.categorize_setting(module.enabled_setting, module.category.label());
     }
+}
+
+pub fn save_profile(host: &dyn ClientHost) -> Result<(), String> {
+    let path = ConfigPath::new("profile.txt").map_err(|e| e.to_string())?;
+    let text = MODULES
+        .iter()
+        .map(|m| format!("{}={}\n", m.id, enabled(host, m.id).unwrap_or(false)))
+        .collect::<String>();
+    host.config_files()
+        .write(&path, text.as_bytes())
+        .map_err(|e| e.to_string())
+}
+
+pub fn load_profile(host: &dyn ClientHost) -> Result<(), String> {
+    let path = ConfigPath::new("profile.txt").map_err(|e| e.to_string())?;
+    let text = String::from_utf8(host.config_files().read(&path).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    for line in text.lines() {
+        if let Some((id, value)) = line.split_once('=') {
+            if let Ok(on) = value.parse::<bool>() {
+                set_enabled(host, id, on);
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
