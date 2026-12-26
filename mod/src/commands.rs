@@ -4,13 +4,14 @@ use mod_api::{ClientHost, Command, CommandEvent, Flow, RegisterClientCommandsEve
 
 use crate::config;
 
-const USAGE: &str = "Merizon: /merizon status | module <id> on|off | zoom set <1-16>";
+const USAGE: &str = "Merizon: /merizon gui | status | module <id> on|off | zoom set <1-16>";
 
 pub fn register(event: &mut RegisterClientCommandsEvent<'_>) {
     for usage in [
         "merizon",
         "merizon status",
         "merizon help",
+        "merizon gui",
         "merizon modules",
         "merizon module <id:word> <state:word>",
         "merizon zoom on",
@@ -203,6 +204,9 @@ pub fn handle(host: &mut dyn ClientHost, event: &mut CommandEvent<'_>) -> Flow {
             reply(host, line);
         }
         Some("help") if second.is_none() => reply(host, USAGE),
+        Some("gui") if second.is_none() => {
+            let _ = host.mod_screen_open(config::MOD_ID);
+        }
         Some("modules") if second.is_none() => {
             let line = modules(host);
             reply(host, line);

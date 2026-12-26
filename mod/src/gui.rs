@@ -22,17 +22,43 @@ impl Menu {
         let columns = ((width / 108.) as usize).clamp(1, 4);
         let cell = (width / columns as f32).min(108.);
         let left = (width - cell * columns as f32) / 2.;
-        for (i, m) in core::MODULES.iter().enumerate() {
-            let id = w.add_button(Button::new(
-                [
-                    left + (i % columns) as f32 * cell + 2.,
-                    32. + (i / columns) as f32 * 24.,
-                    (cell - 4.).max(1.),
-                    20.,
-                ],
-                Text::literal(m.label),
+        let mut row = 0usize;
+        for (category, label) in [
+            (core::Category::Combat, "Combat"),
+            (core::Category::Player, "Player"),
+            (core::Category::Movement, "Movement"),
+            (core::Category::Render, "Render"),
+            (core::Category::World, "World"),
+            (core::Category::Misc, "Misc"),
+        ] {
+            let modules: Vec<_> = core::MODULES
+                .iter()
+                .filter(|m| m.category == category)
+                .collect();
+            if modules.is_empty() {
+                continue;
+            }
+            let header = w.add_button(Button::new(
+                [left + 2., 32. + row as f32 * 24., (width - 4.).max(1.), 20.],
+                Text::literal(format!("[{label}]")),
             ));
-            b.push((id, m.id));
+            if let Some(button) = w.button_mut(header) {
+                button.active = false;
+            }
+            row += 1;
+            for (i, m) in modules.iter().enumerate() {
+                let id = w.add_button(Button::new(
+                    [
+                        left + (i % columns) as f32 * cell + 2.,
+                        32. + (row + i / columns) as f32 * 24.,
+                        (cell - 4.).max(1.),
+                        20.,
+                    ],
+                    Text::literal(m.label),
+                ));
+                b.push((id, m.id));
+            }
+            row += modules.len().div_ceil(columns);
         }
         Self { width, w, b }
     }
