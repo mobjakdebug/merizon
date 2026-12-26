@@ -1,11 +1,12 @@
 //! `/merizon` client commands for status and runtime settings.
 
 use mod_api::{ClientHost, Command, CommandEvent, Flow, RegisterClientCommandsEvent, Text};
+use std::sync::Mutex;
 
 use crate::config;
 
-const USAGE: &str =
-    "Merizon: /merizon gui | settings | status | module <id> on|off | zoom set <1-16>";
+const USAGE: &str = "Merizon: /merizon gui | settings | status | module <id> on|off | sound list [page] | sound block <namespace:path> | sound unblock <namespace:path> | zoom set <1-16>";
+const SOUND_LIST_PAGE_SIZE: usize = 12;
 
 pub fn register(event: &mut RegisterClientCommandsEvent<'_>) {
     for usage in [
@@ -26,6 +27,9 @@ pub fn register(event: &mut RegisterClientCommandsEvent<'_>) {
         "merizon minimap off",
         "merizon fog on",
         "merizon fog off",
+        "merizon sound list [page:integer]",
+        "merizon sound block <id:id>",
+        "merizon sound unblock <id:id>",
     ] {
         event.commands.push(Command::new(usage));
     }
@@ -186,7 +190,92 @@ fn zoom_command(
     toggle_setting(host, config::ZOOM_ENABLED, "zoom", first, None);
 }
 
-pub fn handle(host: &mut dyn ClientHost, event: &mut CommandEvent<'_>) -> Flow {
+fn sound_command(
+    host: &mut dyn ClientHost,
+    rules: &Mutex<crate::utility_modules::SoundBlockerRules>,
+    action: Option<&str>,
+    id: Option<&str>,
+    extra: Option<&str>,
+) {
+    if extra.is_some() {
+        reply(host, USAGE);
+        return;
+    }
+    match action {
+        Some("list") => {
+            let page = match id {
+                None => 1,
+                Some(page) => match page.parse::<usize>() {
+                    Ok(page) if page > 0 => page,
+                    _ => {
+                        reply(host, "Sound list page must be a positive integer");
+                        return;
+                    }
+                },
+            };
+            crate::utility_modules::load_sound_blocker_rules(host, rules);
+            let ids = crate::utility_modules::sound_blocker_ids(rules);
+            if ids.is_empty() {
+                reply(host, "Merizon Sound Blocker has no selected sound IDs");
+                return;
+            }
+            let pages = ids.len().div_ceil(SOUND_LIST_PAGE_SIZE);
+            if page > pages {
+                reply(
+                    host,
+                    format!("Sound list page must be from 1 through {pages}"),
+                );
+                return;
+            }
+            let start = (page - 1) * SOUND_LIST_PAGE_SIZE;
+            let end = (start + SOUND_LIST_PAGE_SIZE).min(ids.len());
+            let values = ids[start..end].join(", ");
+            reply(
+                host,
+                format!(
+                    "Merizon Sound Blocker IDs ({}), page {page}/{pages}: {values}",
+                    ids.len()
+                ),
+            );
+        }
+        Some("block" | "unblock") => {
+            let Some(id) = id else {
+                reply(
+                    host,
+                    "Usage: /merizon sound block|unblock <namespace:sound>",
+                );
+                return;
+            };
+            let blocked = action == Some("block");
+            match crate::utility_modules::update_sound_blocker_rule(host, rules, id, blocked) {
+                Ok(true) => reply(
+                    host,
+                    format!(
+                        "Merizon Sound Blocker {} {}",
+                        if blocked { "added" } else { "removed" },
+                        id
+                    ),
+                ),
+                Ok(false) => reply(
+                    host,
+                    format!(
+                        "Merizon Sound Blocker already {} {}",
+                        if blocked { "blocks" } else { "allows" },
+                        id
+                    ),
+                ),
+                Err(error) => reply(host, format!("Merizon Sound Blocker: {error}")),
+            }
+        }
+        _ => reply(host, USAGE),
+    }
+}
+
+pub fn handle(
+    host: &mut dyn ClientHost,
+    event: &mut CommandEvent<'_>,
+    sound_rules: &Mutex<crate::utility_modules::SoundBlockerRules>,
+) -> Flow {
     let command = event.command.trim();
     let command = command.strip_prefix('/').unwrap_or(command);
     let mut words = command.split_whitespace();
@@ -242,6 +331,7 @@ pub fn handle(host: &mut dyn ClientHost, event: &mut CommandEvent<'_>) -> Flow {
             second,
             third,
         ),
+        Some("sound") => sound_command(host, sound_rules, second, third, words.next()),
         _ => reply(host, USAGE),
     }
 
@@ -250,7 +340,8 @@ pub fn handle(host: &mut dyn ClientHost, event: &mut CommandEvent<'_>) -> Flow {
 
 #[cfg(test)]
 mod tests {
-    use super::switch;
+    use super::{register, switch};
+    use mod_api::RegisterClientCommandsEvent;
 
     #[test]
     fn switch_accepts_words_and_booleans() {
@@ -261,5 +352,31 @@ mod tests {
         assert_eq!(switch("false"), Some(false));
         assert_eq!(switch("0"), Some(false));
         assert_eq!(switch("maybe"), None);
+    }
+
+    #[test]
+    fn sound_commands_register_identifier_arguments() {
+        let mut commands = Vec::new();
+        {
+            let mut event = RegisterClientCommandsEvent {
+                commands: &mut commands,
+            };
+            register(&mut event);
+        }
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.usage == "merizon sound block <id:id>")
+        );
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.usage == "merizon sound unblock <id:id>")
+        );
+        assert!(
+            commands
+                .iter()
+                .any(|command| command.usage == "merizon sound list [page:integer]")
+        );
     }
 }

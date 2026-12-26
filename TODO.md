@@ -9,7 +9,8 @@
 - [x] Port source-backed `CameraTweaks`, `NoRender`, `ESP`, and `HandView` behavior through Horizon render hooks.
 - [x] Port source-backed `SafeWalk`, `FreeLook`, and `NameProtect` behavior through movement, camera, and name-tag hooks.
 - [x] Add behavior-backed catalog entries and Horizon hook implementations for `BreakDelay`, `BlockSelection`, `NoRotate`, `SoundBlocker`, `AntiAFK`, `FastClimb`, `ReverseStep`, and a NoRender HUD feature; the catalog now has 40 entries.
-- [ ] Close remaining hook-surface parity gaps: block-breaking cooldown (BreakDelay), incoming rotation packet edits (NoRotate), per-sound ID lists (SoundBlocker), and the unported settings/actions of the other partial modules.
+- [x] Add exact Sound Blocker sound-ID rules persisted in Horizon config files, `/merizon sound list|block|unblock` management, and an IDs-only source mode.
+- [ ] Close remaining hook-surface parity gaps: block-breaking cooldown (BreakDelay), incoming rotation packet edits (NoRotate), and the unported settings/actions of the other partial modules.
 - [x] Add a focused module search field with case-insensitive, fuzzy-ranked results and a configurable result count.
 - [x] Match Meteor's ranked setting-title results alongside module-title results, applying the configured result limit to each section.
 - [x] Add persisted module favorites with star controls in category and search rows, plus a Favorites section when search is empty.

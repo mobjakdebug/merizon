@@ -2,11 +2,12 @@
 
 use mod_api::{
     BlockScreenEffect, CameraOverlay, CameraPoseEvent, ClickInput, ClientClickInputEvent,
-    ClientHost, EntityOutlineEvent, GuiLayerPreEvent, LoopContext, MovementInputEvent,
-    NightVisionScaleEvent, PlaySoundEvent, PlayerTurnEvent, RenderHandEvent, RenderNameTagEvent,
-    SkyEnvironmentEvent, SoundSource, SubmitCustomGeometryEvent, TickTargetMillisEvent, WorldDepth,
-    WorldLine, WorldQuad,
+    ClientHost, ConfigFileError, ConfigPath, EntityOutlineEvent, GuiLayerPreEvent, Identifier,
+    LoopContext, MovementInputEvent, NightVisionScaleEvent, PlaySoundEvent, PlayerTurnEvent,
+    RenderHandEvent, RenderNameTagEvent, SkyEnvironmentEvent, SoundSource,
+    SubmitCustomGeometryEvent, TickTargetMillisEvent, WorldDepth, WorldLine, WorldQuad,
 };
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use crate::config;
@@ -458,7 +459,77 @@ pub fn hud_layer(host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) {
     }
 }
 
-pub fn sound_blocker(context: &dyn LoopContext, event: &mut PlaySoundEvent<'_>) {
+#[derive(Default)]
+pub struct SoundBlockerRules {
+    loaded: bool,
+    ids: BTreeSet<String>,
+}
+
+pub fn load_sound_blocker_rules(host: &dyn ClientHost, rules: &Mutex<SoundBlockerRules>) {
+    let Ok(mut rules) = rules.lock() else {
+        return;
+    };
+    if rules.loaded {
+        return;
+    }
+    let Ok(path) = ConfigPath::new("sounds.txt") else {
+        return;
+    };
+    let bytes = match host.config_files().read(&path) {
+        Ok(bytes) => bytes,
+        Err(ConfigFileError::NotFound) => {
+            rules.loaded = true;
+            return;
+        }
+        Err(_) => return,
+    };
+    rules.ids = parse_sound_ids(&String::from_utf8_lossy(&bytes));
+    rules.loaded = true;
+}
+
+pub fn update_sound_blocker_rule(
+    host: &dyn ClientHost,
+    rules: &Mutex<SoundBlockerRules>,
+    sound: &str,
+    blocked: bool,
+) -> Result<bool, String> {
+    let sound = Identifier::parse(sound)
+        .map_err(|_| format!("Invalid sound id {sound:?}; use namespace:path"))?
+        .to_string();
+    load_sound_blocker_rules(host, rules);
+    let mut guard = rules
+        .lock()
+        .map_err(|_| "Sound Blocker list is unavailable".to_owned())?;
+    let mut ids = guard.ids.clone();
+    let changed = if blocked {
+        ids.insert(sound)
+    } else {
+        ids.remove(&sound)
+    };
+    if !changed {
+        return Ok(false);
+    }
+    let path = ConfigPath::new("sounds.txt").map_err(|error| error.to_string())?;
+    let text = serialize_sound_ids(&ids);
+    host.config_files()
+        .write(&path, text.as_bytes())
+        .map_err(|error| error.to_string())?;
+    guard.ids = ids;
+    Ok(true)
+}
+
+pub fn sound_blocker_ids(rules: &Mutex<SoundBlockerRules>) -> Vec<String> {
+    rules
+        .lock()
+        .map(|rules| rules.ids.iter().cloned().collect())
+        .unwrap_or_default()
+}
+
+pub fn sound_blocker(
+    context: &dyn LoopContext,
+    event: &mut PlaySoundEvent<'_>,
+    rules: &Mutex<SoundBlockerRules>,
+) {
     if context
         .setting(crate::MOD_ID, config::SOUND_BLOCKER_ENABLED)
         .as_deref()
@@ -470,15 +541,42 @@ pub fn sound_blocker(context: &dyn LoopContext, event: &mut PlaySoundEvent<'_>) 
         .setting(crate::MOD_ID, config::SOUND_BLOCKER_SOURCE)
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(0);
-    if source == 0
-        || event.sound.as_ref().is_some_and(|sound| {
-            source
-                .checked_sub(1)
-                .and_then(|index| SoundSource::ALL.get(index))
-                .is_some_and(|source| sound.source == *source)
-        })
-    {
+    let id_matches = event.sound.as_ref().is_some_and(|sound| {
+        rules
+            .lock()
+            .is_ok_and(|rules| sound_id_is_blocked(&rules.ids, &sound.identifier))
+    });
+    let source_matches = event.sound.as_ref().is_some_and(|sound| {
+        source
+            .checked_sub(1)
+            .and_then(|index| SoundSource::ALL.get(index))
+            .is_some_and(|source| sound.source == *source)
+    });
+    if sound_blocker_matches(source, id_matches, source_matches) {
         *event.sound = None;
+    }
+}
+
+fn parse_sound_ids(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter_map(|line| Identifier::parse(line.trim()).ok())
+        .map(|id| id.to_string())
+        .collect()
+}
+
+fn serialize_sound_ids(ids: &BTreeSet<String>) -> String {
+    ids.iter().map(|id| format!("{id}\n")).collect()
+}
+
+fn sound_id_is_blocked(ids: &BTreeSet<String>, id: &str) -> bool {
+    ids.contains(id)
+}
+
+fn sound_blocker_matches(source: usize, id_matches: bool, source_matches: bool) -> bool {
+    if source == config::SOUND_BLOCKER_IDS_ONLY {
+        id_matches
+    } else {
+        id_matches || source == 0 || source_matches
     }
 }
 
@@ -646,8 +744,10 @@ pub fn auto_clicker(
 #[cfg(test)]
 mod tests {
     use super::{
-        block_shape_geometry, collision_intersects, has_support_from, should_spider_climb,
+        block_shape_geometry, collision_intersects, has_support_from, parse_sound_ids,
+        serialize_sound_ids, should_spider_climb, sound_blocker_matches, sound_id_is_blocked,
     };
+    use std::collections::BTreeSet;
 
     #[test]
     fn block_selection_geometry_offsets_and_outlines_one_shape() {
@@ -698,6 +798,40 @@ mod tests {
             [1.5, 1.0, 0.8],
             [0, 0, 0],
             [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        ));
+    }
+
+    #[test]
+    fn sound_blocker_ids_are_validated_deduplicated_and_round_trip() {
+        let ids = parse_sound_ids(
+            "minecraft:ui.button.click\ninvalid sound id\nminecraft:ui.button.click\nother:chime\n",
+        );
+        assert_eq!(
+            ids,
+            BTreeSet::from([
+                "minecraft:ui.button.click".to_owned(),
+                "other:chime".to_owned(),
+            ])
+        );
+        assert!(sound_id_is_blocked(&ids, "minecraft:ui.button.click"));
+        assert!(!sound_id_is_blocked(&ids, "minecraft:entity.pig.ambient"));
+        assert_eq!(parse_sound_ids(&serialize_sound_ids(&ids)), ids);
+    }
+
+    #[test]
+    fn sound_blocker_supports_source_filters_and_ids_only_mode() {
+        assert!(sound_blocker_matches(0, false, false));
+        assert!(sound_blocker_matches(1, false, true));
+        assert!(sound_blocker_matches(1, true, false));
+        assert!(!sound_blocker_matches(
+            crate::config::SOUND_BLOCKER_IDS_ONLY,
+            false,
+            true
+        ));
+        assert!(sound_blocker_matches(
+            crate::config::SOUND_BLOCKER_IDS_ONLY,
+            true,
+            false
         ));
     }
 }

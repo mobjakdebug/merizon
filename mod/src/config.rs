@@ -149,7 +149,7 @@ pub const MINIMAP_CORNER_OPTIONS: [&str; 4] = [
     "merizon.setting.minimap.corner.bottom_right",
 ];
 
-pub const SOUND_BLOCKER_SOURCE_OPTIONS: [&str; 12] = [
+pub const SOUND_BLOCKER_SOURCE_OPTIONS: [&str; 13] = [
     "merizon.setting.misc.sound_blocker.all",
     "merizon.setting.misc.sound_blocker.master",
     "merizon.setting.misc.sound_blocker.music",
@@ -162,7 +162,9 @@ pub const SOUND_BLOCKER_SOURCE_OPTIONS: [&str; 12] = [
     "merizon.setting.misc.sound_blocker.ambient",
     "merizon.setting.misc.sound_blocker.voice",
     "merizon.setting.misc.sound_blocker.ui",
+    "merizon.setting.misc.sound_blocker.ids_only",
 ];
+pub const SOUND_BLOCKER_IDS_ONLY: usize = SOUND_BLOCKER_SOURCE_OPTIONS.len() - 1;
 
 fn toggle(key: &str, default: bool) -> SettingSpec {
     SettingSpec::toggle(key, format!("merizon.setting.{key}"), default)

@@ -49,6 +49,7 @@ pub fn entry() -> mod_api::ModEntry {
 pub struct Merizon {
     zoom: zoom::ZoomState,
     clicker: Mutex<ClickerState>,
+    sound_blocker_rules: Mutex<utility_modules::SoundBlockerRules>,
     menu: gui::MenuState,
     xray_enabled: std::sync::atomic::AtomicBool,
     reverse_step_input: std::sync::atomic::AtomicU8,
@@ -118,11 +119,12 @@ impl Hooks for Merizon {
     }
 
     fn command(&self, host: &mut dyn ClientHost, event: &mut CommandEvent<'_>) -> Flow {
-        commands::handle(host, event)
+        commands::handle(host, event, &self.sound_blocker_rules)
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
         self.menu.tick(host);
+        utility_modules::load_sound_blocker_rules(host, &self.sound_blocker_rules);
         utility_modules::rotation(host);
         utility_modules::spider(host);
         utility_modules::fast_climb(host);
@@ -357,7 +359,7 @@ impl Hooks for Merizon {
     }
 
     fn play_sound(&self, context: &dyn LoopContext, event: &mut PlaySoundEvent<'_>) {
-        utility_modules::sound_blocker(context, event);
+        utility_modules::sound_blocker(context, event, &self.sound_blocker_rules);
     }
 
     fn camera_pose(&self, host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
