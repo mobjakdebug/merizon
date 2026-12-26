@@ -582,6 +582,30 @@ impl MenuState {
             }
         }
 
+        if let Some(module) = menu
+            .windows
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(index, window)| {
+                let body_height =
+                    window_body_height(&menu.windows, index, menu.window_width, height);
+                Self::module_at(
+                    *window,
+                    event.screen.mouse,
+                    menu.window_width,
+                    menu.row_height,
+                    body_height,
+                )
+                .and_then(core::get)
+            })
+        {
+            let _ = event.draw.gui_tooltip(
+                &[Text::translate(module.description, Vec::new())],
+                event.screen.mouse,
+            );
+        }
+
         let search_x = menu.search_x();
         let results = menu.search_results();
         let panel_height = (SEARCH_ROWS_Y - 18.0 + results.len() as f32 * ROW_H).max(47.0);
@@ -641,10 +665,14 @@ impl MenuState {
             return Flow::Cancel;
         }
         if search_panel_contains(menu, mouse) {
-            if event.button == 0
-                && let Some(id) = search_result_at(menu, mouse)
-            {
-                core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
+            if let Some(id) = search_result_at(menu, mouse) {
+                match event.button {
+                    0 => {
+                        core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
+                    }
+                    1 => self.settings.store(true, Ordering::Relaxed),
+                    _ => {}
+                }
             }
             return Flow::Cancel;
         }
@@ -660,7 +688,7 @@ impl MenuState {
             menu.windows.push(window);
             return Flow::Cancel;
         }
-        if event.button == 0 {
+        if event.button == 0 || event.button == 1 {
             for (index, window) in menu.windows.iter().enumerate().rev() {
                 let body_height =
                     window_body_height(&menu.windows, index, menu.window_width, menu.height);
@@ -671,7 +699,11 @@ impl MenuState {
                     menu.row_height,
                     body_height,
                 ) {
-                    core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
+                    if event.button == 0 {
+                        core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
+                    } else {
+                        self.settings.store(true, Ordering::Relaxed);
+                    }
                     return Flow::Cancel;
                 }
             }
