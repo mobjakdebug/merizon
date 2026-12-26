@@ -108,6 +108,17 @@ impl Hooks for Merizon {
     }
 
     fn input_key(&self, host: &mut dyn ClientHost, e: &mut InputKeyEvent<'_>) {
+        if e.action == mod_api::KeyAction::Press
+            && e.key == "key.keyboard.space"
+            && config::enabled(host, config::AIR_JUMP_ENABLED)
+            && !host.local_is_on_ground()
+        {
+            if let Some(player) = host.local_player() {
+                if let Some([x, _, z]) = player.entity().velocity(host) {
+                    host.set_local_player_velocity([x, 0.42, z]);
+                }
+            }
+        }
         self.menu.input_key(host, e);
     }
     fn screen_render_post(&self, host: &dyn ClientHost, e: &mut ScreenRenderPostEvent<'_>) {

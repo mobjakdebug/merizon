@@ -3,6 +3,7 @@
 - [x] Replace the Minecraft-style button grid with draggable category windows.
 - [x] Preserve Right Shift open/close and Escape close behavior.
 - [x] Add Horizon-backed profile save/load commands.
+- [x] Add Meteor movement modules `Sneak` and `AirJump` through Horizon input hooks.
 - [ ] Port Meteor's `ModulesScreen` search field and module search results.
 - [ ] Port draggable window persistence and category window layout settings.
 - [ ] Port module detail screens and typed setting editors.

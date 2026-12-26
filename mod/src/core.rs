@@ -115,6 +115,8 @@ pub const MODULES: &[Module] = &[
         true,
         false,
     ),
+    module("sneak", "Sneak", "movement.sneak", "merizon.tooltip.movement.sneak", Movement, true, false),
+    module("air-jump", "Air Jump", "movement.air_jump", "merizon.tooltip.movement.air_jump", Movement, true, false),
     module(
         "sprint",
         "Sprint",

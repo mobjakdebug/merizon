@@ -8,6 +8,9 @@ use mod_api::{
 use crate::config;
 
 pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
+    if config::enabled(host, config::SNEAK_ENABLED) {
+        event.sneak = true;
+    }
     if config::enabled(host, config::AUTO_WALK_ENABLED) {
         event.forward_key = false;
         event.backward_key = false;
@@ -41,6 +44,7 @@ pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
     // This hook can request a vanilla jump, preserving vanilla's jump physics.
     event.jump = true;
 }
+
 
 pub fn spider(host: &mut dyn ClientHost) {
     if !config::enabled(host, config::SPIDER_ENABLED) {
