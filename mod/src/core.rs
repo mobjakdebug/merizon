@@ -270,10 +270,11 @@ pub fn register_categories(registrar: &mut dyn Registrar) {
 
 pub fn save_profile(host: &dyn ClientHost) -> Result<(), String> {
     let path = ConfigPath::new("profile.txt").map_err(|e| e.to_string())?;
-    let text = MODULES
-        .iter()
-        .map(|m| format!("{}={}\n", m.id, enabled(host, m.id).unwrap_or(false)))
-        .collect::<String>();
+    let text = serialize_profile(
+        MODULES
+            .iter()
+            .map(|m| (m.id, enabled(host, m.id).unwrap_or(false))),
+    );
     host.config_files()
         .write(&path, text.as_bytes())
         .map_err(|e| e.to_string())
@@ -283,14 +284,23 @@ pub fn load_profile(host: &dyn ClientHost) -> Result<(), String> {
     let path = ConfigPath::new("profile.txt").map_err(|e| e.to_string())?;
     let text = String::from_utf8(host.config_files().read(&path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    for line in text.lines() {
-        if let Some((id, value)) = line.split_once('=') {
-            if let Ok(on) = value.parse::<bool>() {
-                set_enabled(host, id, on);
-            }
-        }
+    for (id, on) in parse_profile(&text) {
+        set_enabled(host, id, on);
     }
     Ok(())
+}
+
+fn serialize_profile<'a>(entries: impl Iterator<Item = (&'a str, bool)>) -> String {
+    entries
+        .map(|(id, enabled)| format!("{id}={enabled}\n"))
+        .collect()
+}
+
+fn parse_profile(text: &str) -> impl Iterator<Item = (&str, bool)> {
+    text.lines().filter_map(|line| {
+        let (id, value) = line.split_once('=')?;
+        Some((id, value.parse::<bool>().ok()?))
+    })
 }
 
 #[cfg(test)]
@@ -322,5 +332,23 @@ mod tests {
         assert!(get("zoom").is_some_and(|module| module.meteor));
         assert!(get("minimap").is_some_and(|module| !module.meteor));
         assert!(get("unknown").is_none());
+    }
+
+    #[test]
+    fn profile_round_trip_preserves_module_states() {
+        let text = serialize_profile([("xray", true), ("zoom", false)].into_iter());
+        assert_eq!(text, "xray=true\nzoom=false\n");
+        assert_eq!(
+            parse_profile(&text).collect::<Vec<_>>(),
+            [("xray", true), ("zoom", false)]
+        );
+    }
+
+    #[test]
+    fn malformed_profile_lines_are_ignored() {
+        assert_eq!(
+            parse_profile("bad\nxray=maybe\nzoom=true\n").collect::<Vec<_>>(),
+            [("zoom", true)]
+        );
     }
 }

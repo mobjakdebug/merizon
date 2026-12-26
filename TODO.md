@@ -1,0 +1,13 @@
+# Meteor-to-Rust parity checklist
+
+- [x] Replace the Minecraft-style button grid with draggable category windows.
+- [x] Preserve Right Shift open/close and Escape close behavior.
+- [x] Add Horizon-backed profile save/load commands.
+- [ ] Port Meteor's `ModulesScreen` search field and module search results.
+- [ ] Port draggable window persistence and category window layout settings.
+- [ ] Port module detail screens and typed setting editors.
+- [ ] Port favorites, keybind editing, tabs, HUD, friends, macros and profiles UI.
+- [ ] Port Xray, ESP, BowAimbot and the selected additional Meteor modules.
+- [ ] Verify behavior in Minecraft 26.4.1 with the pinned Horizon nightly.
+
+Items are checked only after the corresponding Rust implementation builds and its tests pass.
