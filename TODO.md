@@ -18,8 +18,10 @@
 - [x] Persist draggable category-window positions through Horizon config files.
 - [x] Add typed GUI options for window width, module row height, reset spacing, columns per row, and search result count.
 - [x] Clip category rows to the screen and support scrolling through each category's module list.
+- [x] Register an unbound, in-game toggle key mapping for each catalog module through Horizon Controls.
 - [ ] Port per-module detail screens and typed setting editors.
-- [ ] Port favorites, keybind editing, tabs, HUD, friends, macros and profiles UI.
+- [x] Add persisted favorites to category and search windows.
+- [ ] Add in-GUI keybind editing, tabs, HUD, friends, macros and profiles UI.
 - [ ] Port Xray, ESP, BowAimbot and the selected additional Meteor modules.
 - [ ] Verify behavior in Minecraft 26.4.1 with the pinned Horizon nightly.
 

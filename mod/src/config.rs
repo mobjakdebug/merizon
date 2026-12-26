@@ -419,6 +419,7 @@ pub fn register(reg: &mut dyn Registrar) {
     ] {
         reg.register_key_mapping(key);
     }
+    crate::core::register_key_mappings(reg);
 }
 
 pub fn set_bool(host: &dyn ClientHost, key: &str, value: bool) {

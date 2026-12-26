@@ -19,9 +19,9 @@ use mod_api::{
     CameraDistanceEvent, CameraOverlayPreEvent, CameraPoseEvent, ClientClickInputEvent, ClientHost,
     ClientTickPostEvent, CommandEvent, EntityOutlineEvent, ExtractBlockScreenEffectEvent, Flow,
     GuiLayerPreEvent, Hooks, InputKeyEvent, LivingFallEvent, LivingJumpPowerEvent, LoopContext,
-    Minimap, MinimapEvent, MovementInputEvent, NightVisionScaleEvent, PlaySoundEvent,
-    PlayerTurnEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext, RenderFogEvent,
-    RenderNameTagEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
+    Minimap, MinimapEvent, MouseButtonPostEvent, MovementInputEvent, NightVisionScaleEvent,
+    PlaySoundEvent, PlayerTurnEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext,
+    RenderFogEvent, RenderNameTagEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
     ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
     ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
     SettingChangedEvent, SkyEnvironmentEvent, SubmitCustomGeometryEvent, Text,
@@ -60,6 +60,46 @@ struct ClickerState {
     counters: [u32; 2],
     held: [bool; 2],
     was_active: bool,
+}
+
+enum ModuleKeyInput<'a> {
+    Keyboard { key: &'a str, modifiers: u32 },
+    Mouse { button: i32, modifiers: u32 },
+}
+
+fn handle_module_keybinds(host: &mut dyn ClientHost, input: ModuleKeyInput<'_>, pressed: bool) {
+    for module in core::MODULES {
+        let Some(id) = core::keybind_id(module.id) else {
+            continue;
+        };
+        let matches = match input {
+            ModuleKeyInput::Keyboard { key, modifiers } => {
+                host.key_mapping_matches(MOD_ID, &id, key, modifiers)
+            }
+            ModuleKeyInput::Mouse { button, modifiers } => {
+                host.key_mapping_matches_mouse(MOD_ID, &id, button, modifiers)
+            }
+        };
+        let mut clicked = false;
+        while host.consume_click(MOD_ID, &id) {
+            clicked = true;
+        }
+        if should_toggle_module_keybind(pressed, matches, clicked) {
+            let active = core::enabled(host, module.id).unwrap_or(false);
+            let next = !active;
+            if core::set_enabled(host, module.id, next) {
+                let _ = host.chat_line(Text::literal(format!(
+                    "Merizon {} {}",
+                    module.label,
+                    if next { "on" } else { "off" }
+                )));
+            }
+        }
+    }
+}
+
+fn should_toggle_module_keybind(pressed: bool, matches: bool, clicked: bool) -> bool {
+    pressed && matches && clicked
 }
 
 #[mod_api::horizon_mod]
@@ -132,8 +172,32 @@ impl Hooks for Merizon {
         {
             host.set_local_player_velocity([x, 0.42, z]);
         }
+        if !host.is_key_down("key.keyboard.f3") {
+            handle_module_keybinds(
+                host,
+                ModuleKeyInput::Keyboard {
+                    key: e.key,
+                    modifiers: e.modifiers,
+                },
+                e.action == mod_api::KeyAction::Press,
+            );
+        }
         self.menu.input_key(host, e);
     }
+
+    fn mouse_button_post(&self, host: &mut dyn ClientHost, e: &mut MouseButtonPostEvent) {
+        if !host.is_key_down("key.keyboard.f3") {
+            handle_module_keybinds(
+                host,
+                ModuleKeyInput::Mouse {
+                    button: e.button,
+                    modifiers: e.modifiers,
+                },
+                e.pressed,
+            );
+        }
+    }
+
     fn screen_render_post(&self, host: &dyn ClientHost, e: &mut ScreenRenderPostEvent<'_>) {
         self.menu.render(host, e);
     }
@@ -370,5 +434,19 @@ impl Hooks for Merizon {
         event: &mut ClientClickInputEvent,
     ) -> Option<mod_api::ClickInput> {
         utility_modules::click_input(host, event)
+    }
+}
+
+#[cfg(test)]
+mod keybind_tests {
+    use super::should_toggle_module_keybind;
+
+    #[test]
+    fn module_keybinds_toggle_only_for_a_matching_queued_press() {
+        assert!(should_toggle_module_keybind(true, true, true));
+        assert!(!should_toggle_module_keybind(false, true, true));
+        assert!(!should_toggle_module_keybind(true, false, true));
+        assert!(!should_toggle_module_keybind(true, true, false));
+        assert!(!should_toggle_module_keybind(false, false, false));
     }
 }

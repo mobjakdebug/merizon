@@ -28,7 +28,7 @@ Fabric replacement.
 | Render | WeatherChanger | `sky_environment` | Changes client sky rain/thunder only |
 | Render | Night vision no flicker | `night_vision_scale` | Removes night vision flicker while that effect is active; this is not fullbright |
 | UI | `/merizon` commands | `register_client_commands`, `command` | Status, toggles, zoom factor |
-| Input | Keybinds | `register` key mappings, `client_tick_post` | Zoom and minimap toggles |
+| Input | Keybinds | `register` key mappings, `client_tick_post` | Zoom and minimap toggles plus an unbound, Controls-configurable toggle mapping for each of the 40 catalog modules; modifier choices and bindings persist through Horizon's native keybind storage |
 
 ## Core architecture
 

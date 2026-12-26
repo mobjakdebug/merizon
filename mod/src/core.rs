@@ -4,7 +4,7 @@
 //! stable module identities and categories so future menus and config tooling can
 //! use the same catalog as the hook implementations.
 
-use mod_api::{ClientHost, ConfigPath, Registrar};
+use mod_api::{ClientHost, ConfigPath, KeyConflictContext, KeyRegistration, Registrar};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
@@ -431,6 +431,26 @@ pub fn get(id: &str) -> Option<&'static Module> {
     MODULES.iter().find(|module| module.id == id)
 }
 
+/// Horizon's per-module toggle binding id, stable across catalog ordering changes.
+pub fn keybind_id(module_id: &str) -> Option<String> {
+    get(module_id).map(|module| format!("toggle_{}", module.id.replace('-', "_")))
+}
+
+fn module_key_registration(module: &Module) -> KeyRegistration {
+    let id = format!("toggle_{}", module.id.replace('-', "_"));
+    let label = format!("merizon.key.toggle.{}", module.id);
+    KeyRegistration::new(&id, "key.keyboard.unknown")
+        .label(&label)
+        .category("merizon.key.category")
+        .context(KeyConflictContext::InGame)
+}
+
+pub fn register_key_mappings(registrar: &mut dyn Registrar) {
+    for module in MODULES {
+        registrar.register_key_mapping(module_key_registration(module));
+    }
+}
+
 /// Whether `key` is a setting that Meteor-style module search should group under `module_id`.
 pub fn setting_belongs_to_module(module_id: &str, key: &str) -> bool {
     let (prefixes, exact) = match module_id {
@@ -562,6 +582,7 @@ mod tests {
     fn module_ids_and_enabled_settings_are_unique() {
         let mut ids = BTreeSet::new();
         let mut settings = BTreeSet::new();
+        let mut keybinds = BTreeSet::new();
         for module in MODULES {
             assert!(ids.insert(module.id), "duplicate module id: {}", module.id);
             assert!(
@@ -569,7 +590,28 @@ mod tests {
                 "duplicate module setting: {}",
                 module.enabled_setting
             );
+            assert!(keybinds.insert(keybind_id(module.id).unwrap()));
             assert!(!module.label.is_empty());
+        }
+    }
+
+    #[test]
+    fn module_keybind_ids_are_stable_and_match_registered_module_ids() {
+        assert_eq!(keybind_id("high-jump").as_deref(), Some("toggle_high_jump"));
+        assert_eq!(keybind_id("xray").as_deref(), Some("toggle_xray"));
+        assert_eq!(keybind_id("not-a-module"), None);
+    }
+
+    #[test]
+    fn module_key_registrations_are_unbound_in_game_and_have_translations() {
+        let translations = include_str!("../assets/merizon/lang/en_us.json");
+        assert_eq!(MODULES.len(), 40);
+        for module in MODULES {
+            let registration = module_key_registration(module);
+            assert_eq!(registration.id, keybind_id(module.id).unwrap());
+            assert_eq!(registration.key, "key.keyboard.unknown");
+            assert_eq!(registration.context, KeyConflictContext::InGame);
+            assert!(translations.contains(&format!("\"merizon.key.toggle.{}\"", module.id)));
         }
     }
 
