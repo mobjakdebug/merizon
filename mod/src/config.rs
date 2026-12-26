@@ -181,7 +181,7 @@ fn range(key: &str, min: f64, max: f64, step: f64, default: f64) -> SettingSpec 
     .tooltip(format!("merizon.tooltip.{key}"))
 }
 
-pub fn register(reg: &mut dyn Registrar) {
+pub fn setting_specs() -> Vec<SettingSpec> {
     let specs = [
         toggle(crate::xray::ENABLED, false),
         toggle(ZOOM_ENABLED, DEFAULT_ZOOM_ENABLED),
@@ -389,7 +389,11 @@ pub fn register(reg: &mut dyn Registrar) {
         toggle(FAST_USE_ENABLED, false),
         range(FAST_USE_COOLDOWN, 0.0, 4.0, 1.0, 0.0),
     ];
-    for spec in specs {
+    specs.into()
+}
+
+pub fn register(reg: &mut dyn Registrar) {
+    for spec in setting_specs() {
         let _ = reg.register_setting(spec);
     }
     for key in [

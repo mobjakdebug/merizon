@@ -8,7 +8,8 @@ use mod_api::client::widgets::{Button, Outcome, TextField, WidgetId, Widgets};
 use mod_api::{
     ClientHost, ConfigPath, Flow, InputKeyEvent, KeyAction, ScreenCharTypedPreEvent,
     ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
-    ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, Text,
+    ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, SettingSpec,
+    Text,
 };
 use std::sync::{
     Mutex,
@@ -50,6 +51,7 @@ struct Menu {
     gap: f32,
     columns: usize,
     search_result_limit: usize,
+    setting_specs: Vec<SettingSpec>,
     windows: Vec<Window>,
     search: Widgets,
     search_field: WidgetId,
@@ -114,6 +116,7 @@ impl Menu {
             gap: options.gap,
             columns: options.columns,
             search_result_limit: options.search_result_limit,
+            setting_specs: crate::config::setting_specs(),
             windows,
             search,
             search_field,
@@ -173,12 +176,49 @@ impl Menu {
         (self.width - SEARCH_W - 8.0).max(8.0)
     }
 
-    fn search_results(&self) -> Vec<&'static core::Module> {
+    fn search_results(&self, host: &dyn ClientHost) -> SearchResults {
         let query = self
             .search
             .text_field(self.search_field)
             .map_or("", TextField::value);
-        search_modules_with_limit(query, self.search_result_limit)
+        let titles = search_modules_with_limit(query, self.search_result_limit)
+            .into_iter()
+            .map(|module| SearchMatch {
+                module,
+                setting_title: None,
+            })
+            .collect();
+        let settings = search_setting_matches(
+            query,
+            &self.setting_specs,
+            self.search_result_limit,
+            |key| host.translate(key),
+        );
+        SearchResults { titles, settings }
+    }
+}
+
+struct SearchMatch {
+    module: &'static core::Module,
+    setting_title: Option<String>,
+}
+
+struct SearchResults {
+    titles: Vec<SearchMatch>,
+    settings: Vec<SearchMatch>,
+}
+
+impl SearchResults {
+    fn row_count(&self) -> usize {
+        self.titles.len() + self.settings.len()
+    }
+
+    fn section_count(&self) -> usize {
+        usize::from(!self.titles.is_empty()) + usize::from(!self.settings.is_empty())
+    }
+
+    fn panel_height(&self) -> f32 {
+        (SEARCH_ROWS_Y - 18.0 + (self.row_count() + self.section_count()) as f32 * ROW_H).max(47.0)
     }
 }
 
@@ -432,6 +472,58 @@ fn search_modules_with_limit(query: &str, limit: usize) -> Vec<&'static core::Mo
         .collect()
 }
 
+fn search_setting_matches(
+    query: &str,
+    specs: &[SettingSpec],
+    limit: usize,
+    mut translate: impl FnMut(&str) -> Option<String>,
+) -> Vec<SearchMatch> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return Vec::new();
+    }
+
+    let mut ranked = Vec::new();
+    for (order, module) in core::MODULES.iter().enumerate() {
+        let mut best: Option<(usize, String)> = None;
+        for spec in specs
+            .iter()
+            .filter(|spec| core::setting_belongs_to_module(module.id, &spec.key))
+        {
+            let title = translate(&spec.label).unwrap_or_else(|| humanize_setting_key(&spec.key));
+            let score = weighted_search_distance(&query, &title.to_lowercase()).min(
+                weighted_search_distance(&query, &humanize_setting_key(&spec.key).to_lowercase()),
+            );
+            if best
+                .as_ref()
+                .is_none_or(|(best_score, _)| score < *best_score)
+            {
+                best = Some((score, title));
+            }
+        }
+        if let Some((score, setting_title)) = best {
+            ranked.push((
+                score,
+                order,
+                SearchMatch {
+                    module,
+                    setting_title: Some(setting_title),
+                },
+            ));
+        }
+    }
+    ranked.sort_by_key(|(score, order, _)| (*score, *order));
+    ranked
+        .into_iter()
+        .take(limit)
+        .map(|(_, _, result)| result)
+        .collect()
+}
+
+fn humanize_setting_key(key: &str) -> String {
+    key.replace(['.', '_', '-'], " ")
+}
+
 /// Meteor's default search weights an extra candidate character cheaply and a typo heavily.
 fn weighted_search_distance(query: &str, candidate: &str) -> usize {
     let query = query.chars().collect::<Vec<_>>();
@@ -453,19 +545,50 @@ fn weighted_search_distance(query: &str, candidate: &str) -> usize {
     previous[candidate.len()]
 }
 
-fn search_result_at(menu: &Menu, mouse: [f32; 2]) -> Option<&'static str> {
-    let x = menu.search_x();
-    let results = menu.search_results();
-    let row = ((mouse[1] - SEARCH_ROWS_Y) / ROW_H) as usize;
-    if mouse[0] < x || mouse[0] >= x + SEARCH_W || mouse[1] < SEARCH_ROWS_Y {
-        return None;
-    }
-    results.get(row).map(|module| module.id)
+fn search_result_at(menu: &Menu, host: &dyn ClientHost, mouse: [f32; 2]) -> Option<&'static str> {
+    let results = menu.search_results(host);
+    search_result_id(&results, menu.search_x(), menu.height, mouse)
 }
 
-fn search_panel_contains(menu: &Menu, mouse: [f32; 2]) -> bool {
-    let results = menu.search_results();
-    let height = (SEARCH_ROWS_Y - 18.0 + results.len() as f32 * ROW_H).max(47.0);
+fn search_result_id(
+    results: &SearchResults,
+    panel_x: f32,
+    screen_height: f32,
+    mouse: [f32; 2],
+) -> Option<&'static str> {
+    if mouse[0] < panel_x
+        || mouse[0] >= panel_x + SEARCH_W
+        || mouse[1] < SEARCH_ROWS_Y
+        || mouse[1] >= (18.0 + results.panel_height()).min(screen_height)
+    {
+        return None;
+    }
+    let mut y = SEARCH_ROWS_Y;
+    if !results.titles.is_empty() {
+        y += ROW_H;
+        let end = y + results.titles.len() as f32 * ROW_H;
+        if mouse[1] >= y && mouse[1] < end {
+            let index = ((mouse[1] - y) / ROW_H) as usize;
+            return results.titles.get(index).map(|result| result.module.id);
+        }
+        y = end;
+    }
+    if !results.settings.is_empty() {
+        y += ROW_H;
+        let end = y + results.settings.len() as f32 * ROW_H;
+        if mouse[1] >= y && mouse[1] < end {
+            let index = ((mouse[1] - y) / ROW_H) as usize;
+            return results.settings.get(index).map(|result| result.module.id);
+        }
+    }
+    None
+}
+
+fn search_panel_contains(menu: &Menu, host: &dyn ClientHost, mouse: [f32; 2]) -> bool {
+    let height = menu
+        .search_results(host)
+        .panel_height()
+        .min((menu.height - 18.0).max(0.0));
     let x = menu.search_x();
     mouse[0] >= x && mouse[0] < x + SEARCH_W && mouse[1] >= 18.0 && mouse[1] < 18.0 + height
 }
@@ -607,8 +730,8 @@ impl MenuState {
         }
 
         let search_x = menu.search_x();
-        let results = menu.search_results();
-        let panel_height = (SEARCH_ROWS_Y - 18.0 + results.len() as f32 * ROW_H).max(47.0);
+        let results = menu.search_results(host);
+        let panel_height = results.panel_height().min((height - 18.0).max(0.0));
         event
             .draw
             .fill([search_x, 18.0, SEARCH_W, panel_height], 0xD0202020);
@@ -625,20 +748,65 @@ impl MenuState {
             button.rect = [search_x + SEARCH_W - 55.0, 18.0, 50.0, HEADER_H];
         }
         let _ = menu.search.draw(&mut *event.draw, host, event.screen.mouse);
-        for (index, module) in results.iter().enumerate() {
-            let y = SEARCH_ROWS_Y + index as f32 * ROW_H;
-            let active = core::enabled(host, module.id).unwrap_or(false);
-            if active {
+        let visible_results_height = (height - SEARCH_ROWS_Y).max(0.0);
+        if visible_results_height > 0.0
+            && event
+                .draw
+                .push_clip([search_x, SEARCH_ROWS_Y, SEARCH_W, visible_results_height])
+                .is_ok()
+        {
+            let mut y = SEARCH_ROWS_Y;
+            if !results.titles.is_empty() {
+                let section = host
+                    .translate("merizon.gui.search.modules")
+                    .unwrap_or_else(|| "Modules".to_owned());
                 event
                     .draw
-                    .fill([search_x + 1.0, y, SEARCH_W - 2.0, ROW_H], 0x80507030);
+                    .text(&section, [search_x + 5.0, y + 4.0], 0xFFE0E0E0, false);
+                y += ROW_H;
+                for result in &results.titles {
+                    let active = core::enabled(host, result.module.id).unwrap_or(false);
+                    if active {
+                        event
+                            .draw
+                            .fill([search_x + 1.0, y, SEARCH_W - 2.0, ROW_H], 0x80507030);
+                    }
+                    event.draw.text(
+                        result.module.label,
+                        [search_x + 5.0, y + 4.0],
+                        if active { 0xFFFFFFFF } else { 0xFFAAAAAA },
+                        false,
+                    );
+                    y += ROW_H;
+                }
             }
-            event.draw.text(
-                module.label,
-                [search_x + 5.0, y + 4.0],
-                if active { 0xFFFFFFFF } else { 0xFFAAAAAA },
-                false,
-            );
+            if !results.settings.is_empty() {
+                let section = host
+                    .translate("merizon.gui.search.settings")
+                    .unwrap_or_else(|| "Settings".to_owned());
+                event
+                    .draw
+                    .text(&section, [search_x + 5.0, y + 4.0], 0xFFE0E0E0, false);
+                y += ROW_H;
+                for result in &results.settings {
+                    let active = core::enabled(host, result.module.id).unwrap_or(false);
+                    if active {
+                        event
+                            .draw
+                            .fill([search_x + 1.0, y, SEARCH_W - 2.0, ROW_H], 0x80507030);
+                    }
+                    let title = result.setting_title.as_deref().unwrap_or_default();
+                    let label = format!("{} · {title}", result.module.label);
+                    event.draw.text(
+                        &label,
+                        [search_x + 5.0, y + 4.0],
+                        if active { 0xFFFFFFFF } else { 0xFFAAAAAA },
+                        false,
+                    );
+                    y += ROW_H;
+                }
+            }
+            let _ = event.draw.pop_clip();
         }
     }
 
@@ -664,8 +832,8 @@ impl MenuState {
         if outcome.handled() {
             return Flow::Cancel;
         }
-        if search_panel_contains(menu, mouse) {
-            if let Some(id) = search_result_at(menu, mouse) {
+        if search_panel_contains(menu, host, mouse) {
+            if let Some(id) = search_result_at(menu, host, mouse) {
                 match event.button {
                     0 => {
                         core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
@@ -877,6 +1045,89 @@ mod tests {
             search_modules_with_limit("crosshair", SEARCH_RESULT_LIMIT)[0].id,
             "no-crosshair"
         );
+    }
+
+    #[test]
+    fn setting_title_search_uses_translations_and_module_ownership() {
+        let specs = crate::config::setting_specs();
+        let results = search_setting_matches("blocks per pixel", &specs, 8, |key| {
+            (key == "merizon.setting.minimap.blocks_per_pixel")
+                .then(|| "Blocks Per Pixel".to_owned())
+        });
+        assert_eq!(
+            results.first().map(|result| result.module.id),
+            Some("minimap")
+        );
+        assert_eq!(
+            results
+                .first()
+                .and_then(|result| result.setting_title.as_deref()),
+            Some("Blocks Per Pixel")
+        );
+        assert_eq!(results.len(), 8);
+
+        let potion_results = search_setting_matches("potion icons", &specs, 8, |_| None);
+        assert_eq!(
+            potion_results.first().map(|result| result.module.id),
+            Some("no-render")
+        );
+    }
+
+    #[test]
+    fn search_results_keep_modules_and_settings_in_separate_limited_sections() {
+        let specs = crate::config::setting_specs();
+        let title_results = search_modules_with_limit("a", 2)
+            .into_iter()
+            .map(|module| SearchMatch {
+                module,
+                setting_title: None,
+            })
+            .collect::<Vec<_>>();
+        let setting_results = search_setting_matches("a", &specs, 3, |_| None);
+        let results = SearchResults {
+            titles: title_results,
+            settings: setting_results,
+        };
+        assert_eq!(results.titles.len(), 2);
+        assert_eq!(results.settings.len(), 3);
+        assert_eq!(results.section_count(), 2);
+        assert_eq!(results.panel_height(), 44.0 + 7.0 * ROW_H);
+    }
+
+    #[test]
+    fn search_result_hit_testing_skips_section_headers_and_respects_screen_clip() {
+        let results = SearchResults {
+            titles: vec![
+                SearchMatch {
+                    module: core::get("xray").unwrap(),
+                    setting_title: None,
+                },
+                SearchMatch {
+                    module: core::get("zoom").unwrap(),
+                    setting_title: None,
+                },
+            ],
+            settings: vec![SearchMatch {
+                module: core::get("minimap").unwrap(),
+                setting_title: Some("Blocks Per Pixel".to_owned()),
+            }],
+        };
+        assert_eq!(search_result_id(&results, 20.0, 200.0, [21.0, 62.0]), None);
+        assert_eq!(
+            search_result_id(&results, 20.0, 200.0, [21.0, 80.0]),
+            Some("xray")
+        );
+        assert_eq!(
+            search_result_id(&results, 20.0, 200.0, [21.0, 98.0]),
+            Some("zoom")
+        );
+        assert_eq!(search_result_id(&results, 20.0, 200.0, [21.0, 116.0]), None);
+        assert_eq!(
+            search_result_id(&results, 20.0, 140.0, [21.0, 134.0]),
+            Some("minimap")
+        );
+        assert_eq!(search_result_id(&results, 20.0, 134.0, [21.0, 134.0]), None);
+        assert_eq!(search_result_id(&results, 20.0, 200.0, [19.0, 80.0]), None);
     }
 
     #[test]

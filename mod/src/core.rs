@@ -431,6 +431,67 @@ pub fn get(id: &str) -> Option<&'static Module> {
     MODULES.iter().find(|module| module.id == id)
 }
 
+/// Whether `key` is a setting that Meteor-style module search should group under `module_id`.
+pub fn setting_belongs_to_module(module_id: &str, key: &str) -> bool {
+    let (prefixes, exact) = match module_id {
+        "xray" => (&["render.xray"][..], &[][..]),
+        "zoom" => (&["zoom."][..], &[][..]),
+        "rotation" => (&["rotation."][..], &[][..]),
+        "auto-jump" => (&["movement.auto_jump"][..], &[][..]),
+        "auto-walk" => (&["movement.auto_walk"][..], &[][..]),
+        "parkour" => (&["movement.parkour"][..], &[][..]),
+        "high-jump" => (&["movement.high_jump"][..], &[][..]),
+        "spider" => (&["movement.spider"][..], &[][..]),
+        "sneak" => (&[][..], &["movement.sneak"][..]),
+        "air-jump" => (&[][..], &["movement.air_jump"][..]),
+        "no-fall" => (&[][..], &["movement.no_fall"][..]),
+        "sprint" => (&["movement.sprint"][..], &[][..]),
+        "timer" => (&["world.timer"][..], &[][..]),
+        "time-changer" => (&[][..], &["render.time_changer", "render.time"][..]),
+        "weather-changer" => (
+            &[][..],
+            &["render.weather_changer", "render.rain", "render.thunder"][..],
+        ),
+        "auto-clicker" => (&["player.auto_clicker"][..], &[][..]),
+        "fast-use" => (&["player.fast_use"][..], &[][..]),
+        "liquid-interact" => (&[][..], &["player.liquid_interact"][..]),
+        "minimap" => (&["minimap."][..], &[][..]),
+        "clear-fog" => (&["fog."][..], &[][..]),
+        "camera-tweaks" => (&["camera."][..], &[][..]),
+        "night-vision-no-flicker" => (&[][..], &["render.night_vision_no_flicker"][..]),
+        "fullbright" => (&[][..], &["render.fullbright"][..]),
+        "no-rain" => (&[][..], &["render.no_rain"][..]),
+        "no-thunder" => (&[][..], &["render.no_thunder"][..]),
+        "no-weather" => (&[][..], &["render.no_weather"][..]),
+        "no-render" => (&["render.no_render"][..], &["render.no_potion_icons"][..]),
+        "esp" => (&["render.esp"][..], &[][..]),
+        "hand-view" => (&["render.hand_view"][..], &[][..]),
+        "free-look" => (&["render.free_look"][..], &[][..]),
+        "name-protect" => (&["player.name_protect"][..], &[][..]),
+        "safe-walk" => (&["movement.safe_walk"][..], &[][..]),
+        "break-delay" => (&["player.break_delay"][..], &[][..]),
+        "block-selection" => (&[][..], &["render.block_selection"][..]),
+        "no-rotate" => (&[][..], &["player.no_rotate"][..]),
+        "sound-blocker" => (&["misc.sound_blocker"][..], &[][..]),
+        "anti-afk" => (&["player.anti_afk"][..], &[][..]),
+        "fast-climb" => (&["movement.fast_climb"][..], &[][..]),
+        "reverse-step" => (&["movement.reverse_step"][..], &[][..]),
+        "no-crosshair" => (&[][..], &["render.no_crosshair"][..]),
+        _ => return false,
+    };
+    exact.contains(&key)
+        || prefixes.iter().any(|prefix| {
+            if prefix.ends_with('.') {
+                key.starts_with(prefix)
+            } else {
+                key == *prefix
+                    || key
+                        .strip_prefix(prefix)
+                        .is_some_and(|suffix| suffix.starts_with('_') || suffix.starts_with('.'))
+            }
+        })
+}
+
 pub fn enabled(host: &dyn mod_api::ClientHost, id: &str) -> Option<bool> {
     let module = get(id)?;
     Some(
@@ -538,6 +599,36 @@ mod tests {
         ] {
             assert!(get(id).is_some(), "missing module entry {id}");
         }
+    }
+
+    #[test]
+    fn registered_module_settings_map_to_their_module_only() {
+        let specs = crate::config::setting_specs();
+        for module in MODULES {
+            assert!(specs.iter().any(|spec| {
+                setting_belongs_to_module(module.id, &spec.key)
+                    && spec.key == module.enabled_setting
+            }));
+        }
+        assert!(setting_belongs_to_module("weather-changer", "render.rain"));
+        assert!(!setting_belongs_to_module("no-rain", "render.rain"));
+        assert!(setting_belongs_to_module("time-changer", "render.time"));
+        assert!(!setting_belongs_to_module(
+            "time-changer",
+            "render.time_changer_extra"
+        ));
+        assert!(!setting_belongs_to_module("zoom", "gui.window_width"));
+        for spec in specs.iter().filter(|spec| !spec.key.starts_with("gui.")) {
+            let owners = MODULES
+                .iter()
+                .filter(|module| setting_belongs_to_module(module.id, &spec.key))
+                .count();
+            assert_eq!(owners, 1, "{} has {owners} module owners", spec.key);
+        }
+        assert!(setting_belongs_to_module(
+            "no-render",
+            "render.no_potion_icons"
+        ));
     }
 
     #[test]
