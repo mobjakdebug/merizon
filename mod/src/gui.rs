@@ -14,6 +14,7 @@ struct Menu {
     width: f32,
     w: Widgets,
     b: Vec<(WidgetId, &'static str)>,
+    settings: WidgetId,
 }
 impl Menu {
     fn new(width: f32) -> Self {
@@ -22,6 +23,10 @@ impl Menu {
         let columns = ((width / 108.) as usize).clamp(1, 4);
         let cell = (width / columns as f32).min(108.);
         let left = (width - cell * columns as f32) / 2.;
+        let settings = w.add_button(Button::new(
+            [left + 2., 8., (width - 4.).max(1.), 20.],
+            Text::literal("Settings"),
+        ));
         let mut row = 0usize;
         for (category, label) in [
             (core::Category::Combat, "Combat"),
@@ -60,18 +65,27 @@ impl Menu {
             }
             row += modules.len().div_ceil(columns);
         }
-        Self { width, w, b }
+        Self {
+            width,
+            w,
+            b,
+            settings,
+        }
     }
 }
 #[derive(Default)]
 pub struct MenuState {
     m: Mutex<Option<Menu>>,
     close: AtomicBool,
+    settings: AtomicBool,
 }
 impl MenuState {
     pub fn tick(&self, h: &mut dyn ClientHost) {
         if self.close.swap(false, Ordering::Relaxed) {
             h.mod_screen_close(ID)
+        }
+        if self.settings.swap(false, Ordering::Relaxed) {
+            let _ = h.open_mod_settings(ID);
         }
     }
     pub fn input_key(&self, h: &mut dyn ClientHost, e: &mut InputKeyEvent<'_>) {
@@ -94,10 +108,12 @@ impl MenuState {
             return Flow::Continue;
         };
         let o = f(&mut m.w);
-        if let Outcome::Pressed(id) = o
-            && let Some((_, x)) = m.b.iter().find(|(i, _)| *i == id)
-        {
-            core::set_enabled(h, x, !core::enabled(h, x).unwrap_or(false));
+        if let Outcome::Pressed(id) = o {
+            if id == m.settings {
+                self.settings.store(true, Ordering::Relaxed);
+            } else if let Some((_, x)) = m.b.iter().find(|(i, _)| *i == id) {
+                core::set_enabled(h, x, !core::enabled(h, x).unwrap_or(false));
+            }
         }
         if o.handled() {
             Flow::Cancel
