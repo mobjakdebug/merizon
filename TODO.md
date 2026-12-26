@@ -6,6 +6,7 @@
 - [x] Add Meteor movement modules `Sneak` and `AirJump` through Horizon input hooks.
 - [x] Add render modules `Fullbright`, `No Rain`, `No Thunder` and `No Weather`.
 - [x] Add `NoFall` through Horizon's fall-cancellation hook.
+- [x] Port source-backed `CameraTweaks`, `NoRender`, `ESP`, and `HandView` behavior through Horizon render hooks.
 - [ ] Port Meteor's `ModulesScreen` search field and module search results.
 - [ ] Port draggable window persistence and category window layout settings.
 - [ ] Port module detail screens and typed setting editors.

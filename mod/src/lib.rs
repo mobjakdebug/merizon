@@ -16,10 +16,11 @@ mod xray;
 pub mod zoom;
 
 use mod_api::{
-    CameraDistanceEvent, ClientClickInputEvent, ClientHost, ClientTickPostEvent, CommandEvent,
-    Flow, Hooks, InputKeyEvent, LivingFallEvent, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent,
-    MovementInputEvent, NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar,
-    RegistrationContext, RenderFogEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
+    CameraDistanceEvent, CameraOverlayPreEvent, ClientClickInputEvent, ClientHost,
+    ClientTickPostEvent, CommandEvent, EntityOutlineEvent, Flow, Hooks, InputKeyEvent,
+    LivingFallEvent, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent, MovementInputEvent,
+    NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext,
+    RenderFogEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
     ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
     ScreenMouseDraggedPreEvent, ScreenRenderPostEvent, SettingChangedEvent, SkyEnvironmentEvent,
     Text, TickTargetMillisEvent, Zoom, ZoomEvent,
@@ -203,6 +204,36 @@ impl Hooks for Merizon {
         }
     }
 
+    fn camera_overlay_pre(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut CameraOverlayPreEvent<'_>,
+    ) -> Flow {
+        utility_modules::no_render(host, event);
+        if event.cancelled {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
+    fn entity_outline(&self, host: &dyn ClientHost, event: &mut EntityOutlineEvent<'_>) {
+        utility_modules::esp(host, event);
+    }
+
+    fn render_hand(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut mod_api::RenderHandEvent<'_, '_>,
+    ) -> Flow {
+        utility_modules::hand_view(host, event);
+        if event.cancelled {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
     fn movement_input(&self, host: &dyn ClientHost, event: &mut MovementInputEvent) {
         utility_modules::movement(host, event);
     }
@@ -227,7 +258,11 @@ impl Hooks for Merizon {
     fn living_fall(&self, context: &dyn LoopContext, event: &mut LivingFallEvent<'_>) -> Flow {
         if event.kind == "minecraft:player"
             && context.setting(MOD_ID, config::NO_FALL_ENABLED).as_deref() == Some("true")
-        { Flow::Cancel } else { Flow::Continue }
+        {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
     }
 
     fn night_vision_scale(&self, host: &dyn ClientHost, event: &mut NightVisionScaleEvent) {

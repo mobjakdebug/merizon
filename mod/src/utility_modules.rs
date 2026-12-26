@@ -1,8 +1,9 @@
 //! Small Meteor player, render and world modules implemented with Horizon hooks.
 
 use mod_api::{
-    ClickInput, ClientClickInputEvent, ClientHost, MovementInputEvent, NightVisionScaleEvent,
-    SkyEnvironmentEvent, TickTargetMillisEvent,
+    CameraOverlay, ClickInput, ClientClickInputEvent, ClientHost, EntityOutlineEvent,
+    MovementInputEvent, NightVisionScaleEvent, RenderHandEvent, SkyEnvironmentEvent,
+    TickTargetMillisEvent,
 };
 
 use crate::config;
@@ -44,7 +45,6 @@ pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
     // This hook can request a vanilla jump, preserving vanilla's jump physics.
     event.jump = true;
 }
-
 
 pub fn spider(host: &mut dyn ClientHost) {
     if !config::enabled(host, config::SPIDER_ENABLED) {
@@ -157,6 +157,50 @@ pub fn fullbright(host: &dyn ClientHost, event: &mut NightVisionScaleEvent) {
     {
         event.scale = 1.0;
     }
+}
+
+pub fn no_render(host: &dyn ClientHost, event: &mut mod_api::CameraOverlayPreEvent<'_>) {
+    if !config::enabled(host, config::NO_RENDER_ENABLED) {
+        return;
+    }
+    let disabled = match event.overlay {
+        CameraOverlay::Vignette => config::NO_RENDER_VIGNETTE,
+        CameraOverlay::Equipment => config::NO_RENDER_EQUIPMENT,
+        CameraOverlay::PowderSnow => config::NO_RENDER_POWDER_SNOW,
+        CameraOverlay::Portal => config::NO_RENDER_PORTAL,
+        CameraOverlay::Spyglass => config::NO_RENDER_SPYGLASS,
+        _ => return,
+    };
+    if config::enabled(host, disabled) {
+        event.cancelled = true;
+    }
+}
+
+pub fn esp(host: &dyn ClientHost, event: &mut EntityOutlineEvent<'_>) {
+    if !config::enabled(host, config::ESP_ENABLED) {
+        return;
+    }
+    if config::enabled(host, config::ESP_PLAYERS_ONLY) && event.kind != "minecraft:player" {
+        return;
+    }
+    *event.outline = Some(0x00FF_FFFF);
+}
+
+pub fn hand_view(host: &dyn ClientHost, event: &mut RenderHandEvent<'_, '_>) {
+    if !config::enabled(host, config::HAND_VIEW_ENABLED) {
+        return;
+    }
+    event.render.translation = [
+        config::number(host, config::HAND_VIEW_X, 0.0) as f32,
+        config::number(host, config::HAND_VIEW_Y, 0.0) as f32,
+        config::number(host, config::HAND_VIEW_Z, 0.0) as f32,
+    ];
+    event.render.rotation = [
+        config::number(host, config::HAND_VIEW_PITCH, 0.0) as f32,
+        config::number(host, config::HAND_VIEW_YAW, 0.0) as f32,
+        config::number(host, config::HAND_VIEW_ROLL, 0.0) as f32,
+    ];
+    event.render.scale = config::number(host, config::HAND_VIEW_SCALE, 1.0) as f32;
 }
 
 pub fn sky(host: &dyn ClientHost, event: &mut SkyEnvironmentEvent) {

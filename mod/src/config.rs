@@ -12,6 +12,22 @@ pub const ZOOM_TOGGLE_MODE: &str = "zoom.toggle_mode";
 
 pub const CAMERA_DISTANCE_ENABLED: &str = "camera.distance_enabled";
 pub const CAMERA_DISTANCE: &str = "camera.distance";
+pub const NO_RENDER_ENABLED: &str = "render.no_render";
+pub const NO_RENDER_VIGNETTE: &str = "render.no_render_vignette";
+pub const NO_RENDER_EQUIPMENT: &str = "render.no_render_equipment";
+pub const NO_RENDER_POWDER_SNOW: &str = "render.no_render_powder_snow";
+pub const NO_RENDER_PORTAL: &str = "render.no_render_portal";
+pub const NO_RENDER_SPYGLASS: &str = "render.no_render_spyglass";
+pub const ESP_ENABLED: &str = "render.esp";
+pub const ESP_PLAYERS_ONLY: &str = "render.esp_players_only";
+pub const HAND_VIEW_ENABLED: &str = "render.hand_view";
+pub const HAND_VIEW_X: &str = "render.hand_view_x";
+pub const HAND_VIEW_Y: &str = "render.hand_view_y";
+pub const HAND_VIEW_Z: &str = "render.hand_view_z";
+pub const HAND_VIEW_PITCH: &str = "render.hand_view_pitch";
+pub const HAND_VIEW_YAW: &str = "render.hand_view_yaw";
+pub const HAND_VIEW_ROLL: &str = "render.hand_view_roll";
+pub const HAND_VIEW_SCALE: &str = "render.hand_view_scale";
 
 pub const MINIMAP_ENABLED: &str = "minimap.enabled";
 pub const MINIMAP_SIZE: &str = "minimap.size";
@@ -149,6 +165,22 @@ pub fn register(reg: &mut dyn Registrar) {
             1.0,
             DEFAULT_CAMERA_DISTANCE,
         ),
+        toggle(NO_RENDER_ENABLED, false),
+        toggle(NO_RENDER_VIGNETTE, false),
+        toggle(NO_RENDER_EQUIPMENT, false),
+        toggle(NO_RENDER_POWDER_SNOW, false),
+        toggle(NO_RENDER_PORTAL, false),
+        toggle(NO_RENDER_SPYGLASS, false),
+        toggle(ESP_ENABLED, false),
+        toggle(ESP_PLAYERS_ONLY, true),
+        toggle(HAND_VIEW_ENABLED, false),
+        range(HAND_VIEW_X, -2.0, 2.0, 0.05, 0.0),
+        range(HAND_VIEW_Y, -2.0, 2.0, 0.05, 0.0),
+        range(HAND_VIEW_Z, -2.0, 2.0, 0.05, 0.0),
+        range(HAND_VIEW_PITCH, -180.0, 180.0, 1.0, 0.0),
+        range(HAND_VIEW_YAW, -180.0, 180.0, 1.0, 0.0),
+        range(HAND_VIEW_ROLL, -180.0, 180.0, 1.0, 0.0),
+        range(HAND_VIEW_SCALE, 0.1, 4.0, 0.05, 1.0),
         toggle(MINIMAP_ENABLED, DEFAULT_MINIMAP_ENABLED),
         range(
             MINIMAP_SIZE,
