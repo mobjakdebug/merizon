@@ -304,6 +304,33 @@ pub const MODULES: &[Module] = &[
         true,
         false,
     ),
+    module(
+        "free-look",
+        "Free Look",
+        "render.free_look",
+        "merizon.tooltip.render.free_look",
+        Render,
+        true,
+        false,
+    ),
+    module(
+        "name-protect",
+        "Name Protect",
+        "player.name_protect",
+        "merizon.tooltip.player.name_protect",
+        Player,
+        true,
+        false,
+    ),
+    module(
+        "safe-walk",
+        "Safe Walk",
+        "movement.safe_walk",
+        "merizon.tooltip.movement.safe_walk",
+        Movement,
+        true,
+        false,
+    ),
 ];
 
 use Category::{Movement, Player, Render, World};

@@ -1,9 +1,9 @@
 //! Small Meteor player, render and world modules implemented with Horizon hooks.
 
 use mod_api::{
-    CameraOverlay, ClickInput, ClientClickInputEvent, ClientHost, EntityOutlineEvent,
-    MovementInputEvent, NightVisionScaleEvent, RenderHandEvent, SkyEnvironmentEvent,
-    TickTargetMillisEvent,
+    BlockScreenEffect, CameraOverlay, CameraPoseEvent, ClickInput, ClientClickInputEvent,
+    ClientHost, EntityOutlineEvent, MovementInputEvent, NightVisionScaleEvent, RenderHandEvent,
+    RenderNameTagEvent, SkyEnvironmentEvent, TickTargetMillisEvent,
 };
 
 use crate::config;
@@ -29,6 +29,7 @@ pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
             || event.forward != 0.0
             || event.strafe != 0.0;
     }
+    safe_walk(host, event);
     parkour(host, event);
     if !config::enabled(host, config::AUTO_JUMP_ENABLED)
         || !host.local_is_on_ground()
@@ -44,6 +45,58 @@ pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
     }
     // This hook can request a vanilla jump, preserving vanilla's jump physics.
     event.jump = true;
+}
+
+fn safe_walk(host: &dyn ClientHost, event: &mut MovementInputEvent) {
+    if !config::enabled(host, config::SAFE_WALK_ENABLED)
+        || !host.local_is_on_ground()
+        || (event.forward == 0.0 && event.strafe == 0.0)
+    {
+        return;
+    }
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let Some(bounds) = player.entity().bounding_box(host) else {
+        return;
+    };
+    let Some([yaw, _]) = host.local_rotation() else {
+        return;
+    };
+    let radians = f64::from(yaw).to_radians();
+    let dx = f64::from(event.strafe) * radians.cos() - f64::from(event.forward) * radians.sin();
+    let dz = f64::from(event.forward) * radians.cos() + f64::from(event.strafe) * radians.sin();
+    let length = (dx * dx + dz * dz).sqrt();
+    if length == 0.0 {
+        return;
+    }
+    let step = 0.25 / length;
+    let offset = [dx * step, 0.0, dz * step];
+    let predicted = [
+        [
+            bounds[0][0] + offset[0],
+            bounds[0][1],
+            bounds[0][2] + offset[2],
+        ],
+        [
+            bounds[1][0] + offset[0],
+            bounds[1][1],
+            bounds[1][2] + offset[2],
+        ],
+    ];
+    if !has_support_from(
+        predicted,
+        config::number(host, config::SAFE_WALK_EDGE_DISTANCE, 0.0),
+        |pos| host.block_collision(pos),
+    ) {
+        event.forward = 0.0;
+        event.strafe = 0.0;
+        event.forward_key = false;
+        event.backward_key = false;
+        event.left_key = false;
+        event.right_key = false;
+        event.sprint = false;
+    }
 }
 
 pub fn spider(host: &mut dyn ClientHost) {
@@ -173,6 +226,43 @@ pub fn no_render(host: &dyn ClientHost, event: &mut mod_api::CameraOverlayPreEve
     };
     if config::enabled(host, disabled) {
         event.cancelled = true;
+    }
+}
+
+pub fn no_render_block(host: &dyn ClientHost, event: &mut mod_api::ExtractBlockScreenEffectEvent) {
+    if !config::enabled(host, config::NO_RENDER_ENABLED) {
+        return;
+    }
+    let disabled = match event.effect {
+        BlockScreenEffect::Block => config::NO_RENDER_BLOCK,
+        BlockScreenEffect::Water => config::NO_RENDER_WATER,
+        BlockScreenEffect::Fire => config::NO_RENDER_FIRE,
+    };
+    if config::enabled(host, disabled) {
+        event.cancelled = true;
+    }
+}
+
+pub fn free_look(host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
+    if config::enabled(host, config::FREE_LOOK_ENABLED) && !host.camera_type().is_first_person() {
+        event.yaw = config::number(host, config::FREE_LOOK_YAW, f64::from(event.yaw)) as f32;
+        event.pitch = config::number(host, config::FREE_LOOK_PITCH, f64::from(event.pitch))
+            .clamp(-90.0, 90.0) as f32;
+    }
+}
+
+pub fn name_protect(host: &dyn ClientHost, event: &mut RenderNameTagEvent<'_>) {
+    if !config::enabled(host, config::NAME_PROTECT_ENABLED) || event.kind != "minecraft:player" {
+        return;
+    }
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let Some(name) = player.entity().name(host) else {
+        return;
+    };
+    if let Some(text) = event.text.as_mut() {
+        *text = text.replace(&name, "seasnail");
     }
 }
 

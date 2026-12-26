@@ -7,6 +7,7 @@
 - [x] Add render modules `Fullbright`, `No Rain`, `No Thunder` and `No Weather`.
 - [x] Add `NoFall` through Horizon's fall-cancellation hook.
 - [x] Port source-backed `CameraTweaks`, `NoRender`, `ESP`, and `HandView` behavior through Horizon render hooks.
+- [x] Port source-backed `SafeWalk`, `FreeLook`, and `NameProtect` behavior through movement, camera, and name-tag hooks.
 - [ ] Port Meteor's `ModulesScreen` search field and module search results.
 - [ ] Port draggable window persistence and category window layout settings.
 - [ ] Port module detail screens and typed setting editors.

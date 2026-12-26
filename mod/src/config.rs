@@ -28,6 +28,15 @@ pub const HAND_VIEW_PITCH: &str = "render.hand_view_pitch";
 pub const HAND_VIEW_YAW: &str = "render.hand_view_yaw";
 pub const HAND_VIEW_ROLL: &str = "render.hand_view_roll";
 pub const HAND_VIEW_SCALE: &str = "render.hand_view_scale";
+pub const NO_RENDER_BLOCK: &str = "render.no_render_block";
+pub const NO_RENDER_WATER: &str = "render.no_render_water";
+pub const NO_RENDER_FIRE: &str = "render.no_render_fire";
+pub const FREE_LOOK_ENABLED: &str = "render.free_look";
+pub const FREE_LOOK_YAW: &str = "render.free_look_yaw";
+pub const FREE_LOOK_PITCH: &str = "render.free_look_pitch";
+pub const NAME_PROTECT_ENABLED: &str = "player.name_protect";
+pub const SAFE_WALK_ENABLED: &str = "movement.safe_walk";
+pub const SAFE_WALK_EDGE_DISTANCE: &str = "movement.safe_walk_edge_distance";
 
 pub const MINIMAP_ENABLED: &str = "minimap.enabled";
 pub const MINIMAP_SIZE: &str = "minimap.size";
@@ -181,6 +190,15 @@ pub fn register(reg: &mut dyn Registrar) {
         range(HAND_VIEW_YAW, -180.0, 180.0, 1.0, 0.0),
         range(HAND_VIEW_ROLL, -180.0, 180.0, 1.0, 0.0),
         range(HAND_VIEW_SCALE, 0.1, 4.0, 0.05, 1.0),
+        toggle(NO_RENDER_BLOCK, false),
+        toggle(NO_RENDER_WATER, false),
+        toggle(NO_RENDER_FIRE, false),
+        toggle(FREE_LOOK_ENABLED, false),
+        range(FREE_LOOK_YAW, -360.0, 360.0, 1.0, 0.0),
+        range(FREE_LOOK_PITCH, -90.0, 90.0, 1.0, 0.0),
+        toggle(NAME_PROTECT_ENABLED, false),
+        toggle(SAFE_WALK_ENABLED, false),
+        range(SAFE_WALK_EDGE_DISTANCE, 0.0, 0.3, 0.01, 0.0),
         toggle(MINIMAP_ENABLED, DEFAULT_MINIMAP_ENABLED),
         range(
             MINIMAP_SIZE,

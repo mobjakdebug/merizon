@@ -16,12 +16,12 @@ mod xray;
 pub mod zoom;
 
 use mod_api::{
-    CameraDistanceEvent, CameraOverlayPreEvent, ClientClickInputEvent, ClientHost,
-    ClientTickPostEvent, CommandEvent, EntityOutlineEvent, Flow, Hooks, InputKeyEvent,
-    LivingFallEvent, LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent, MovementInputEvent,
-    NightVisionScaleEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext,
-    RenderFogEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
-    ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
+    CameraDistanceEvent, CameraOverlayPreEvent, CameraPoseEvent, ClientClickInputEvent, ClientHost,
+    ClientTickPostEvent, CommandEvent, EntityOutlineEvent, ExtractBlockScreenEffectEvent, Flow,
+    Hooks, InputKeyEvent, LivingFallEvent, LivingJumpPowerEvent, LoopContext, Minimap,
+    MinimapEvent, MovementInputEvent, NightVisionScaleEvent, RegisterClientCommandsEvent,
+    Registrar, RegistrationContext, RenderFogEvent, RenderNameTagEvent, ScreenCharTypedPreEvent,
+    ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
     ScreenMouseDraggedPreEvent, ScreenRenderPostEvent, SettingChangedEvent, SkyEnvironmentEvent,
     Text, TickTargetMillisEvent, Zoom, ZoomEvent,
 };
@@ -219,6 +219,27 @@ impl Hooks for Merizon {
 
     fn entity_outline(&self, host: &dyn ClientHost, event: &mut EntityOutlineEvent<'_>) {
         utility_modules::esp(host, event);
+    }
+
+    fn extract_block_screen_effect(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ExtractBlockScreenEffectEvent,
+    ) -> Flow {
+        utility_modules::no_render_block(host, event);
+        if event.cancelled {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
+    fn camera_pose(&self, host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
+        utility_modules::free_look(host, event);
+    }
+
+    fn render_name_tag(&self, host: &dyn ClientHost, event: &mut RenderNameTagEvent<'_>) {
+        utility_modules::name_protect(host, event);
     }
 
     fn render_hand(
