@@ -152,7 +152,9 @@ pub fn rotation(host: &mut dyn ClientHost) {
 }
 
 pub fn fullbright(host: &dyn ClientHost, event: &mut NightVisionScaleEvent) {
-    if config::enabled(host, config::NIGHT_VISION_NO_FLICKER) {
+    if config::enabled(host, config::NIGHT_VISION_NO_FLICKER)
+        || config::enabled(host, config::FULLBRIGHT_ENABLED)
+    {
         event.scale = 1.0;
     }
 }
@@ -164,6 +166,16 @@ pub fn sky(host: &dyn ClientHost, event: &mut SkyEnvironmentEvent) {
     if config::enabled(host, config::WEATHER_ENABLED) {
         event.rain = config::number(host, config::WEATHER_RAIN, 0.0) as f32;
         event.thunder = config::number(host, config::WEATHER_THUNDER, 0.0) as f32;
+    }
+    if config::enabled(host, config::NO_WEATHER_ENABLED)
+        || config::enabled(host, config::NO_RAIN_ENABLED)
+    {
+        event.rain = 0.0;
+    }
+    if config::enabled(host, config::NO_WEATHER_ENABLED)
+        || config::enabled(host, config::NO_THUNDER_ENABLED)
+    {
+        event.thunder = 0.0;
     }
 }
 

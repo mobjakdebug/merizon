@@ -216,6 +216,10 @@ pub const MODULES: &[Module] = &[
         false,
         false,
     ),
+    module("fullbright", "Fullbright", "render.fullbright", "merizon.tooltip.render.fullbright", Render, true, false),
+    module("no-rain", "No Rain", "render.no_rain", "merizon.tooltip.render.no_rain", Render, true, false),
+    module("no-thunder", "No Thunder", "render.no_thunder", "merizon.tooltip.render.no_thunder", Render, true, false),
+    module("no-weather", "No Weather", "render.no_weather", "merizon.tooltip.render.no_weather", Render, true, false),
 ];
 
 use Category::{Movement, Player, Render, World};

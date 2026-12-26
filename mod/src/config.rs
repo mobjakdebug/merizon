@@ -50,6 +50,10 @@ pub const WEATHER_ENABLED: &str = "render.weather_changer";
 pub const WEATHER_RAIN: &str = "render.rain";
 pub const WEATHER_THUNDER: &str = "render.thunder";
 pub const NIGHT_VISION_NO_FLICKER: &str = "render.night_vision_no_flicker";
+pub const FULLBRIGHT_ENABLED: &str = "render.fullbright";
+pub const NO_RAIN_ENABLED: &str = "render.no_rain";
+pub const NO_THUNDER_ENABLED: &str = "render.no_thunder";
+pub const NO_WEATHER_ENABLED: &str = "render.no_weather";
 pub const AUTO_CLICKER_ENABLED: &str = "player.auto_clicker";
 pub const AUTO_CLICKER_LEFT_MODE: &str = "player.auto_clicker_left_mode";
 pub const AUTO_CLICKER_LEFT_DELAY: &str = "player.auto_clicker_left_delay";
@@ -242,6 +246,10 @@ pub fn register(reg: &mut dyn Registrar) {
         range(WEATHER_RAIN, 0.0, 1.0, 0.05, 0.0),
         range(WEATHER_THUNDER, 0.0, 1.0, 0.05, 0.0),
         toggle(NIGHT_VISION_NO_FLICKER, false),
+        toggle(FULLBRIGHT_ENABLED, false),
+        toggle(NO_RAIN_ENABLED, false),
+        toggle(NO_THUNDER_ENABLED, false),
+        toggle(NO_WEATHER_ENABLED, false),
         toggle(AUTO_CLICKER_ENABLED, false),
         SettingSpec::choice(
             AUTO_CLICKER_LEFT_MODE,
