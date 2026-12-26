@@ -12,7 +12,8 @@
 - [ ] Close remaining hook-surface parity gaps: block-breaking cooldown (BreakDelay), incoming rotation packet edits (NoRotate), per-sound ID lists (SoundBlocker), and the unported settings/actions of the other partial modules.
 - [x] Add a focused module search field with case-insensitive, fuzzy-ranked results for the 40-entry catalog.
 - [ ] Match Meteor's setting-title results, search aliases, result-count setting, favorites, and right-click module detail action.
-- [ ] Port draggable window persistence and category window layout settings.
+- [x] Persist draggable category-window positions through Horizon config files.
+- [ ] Add user-facing category layout options such as spacing and default arrangement.
 - [ ] Port module detail screens and typed setting editors.
 - [ ] Port favorites, keybind editing, tabs, HUD, friends, macros and profiles UI.
 - [ ] Port Xray, ESP, BowAimbot and the selected additional Meteor modules.

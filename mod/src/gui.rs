@@ -6,8 +6,8 @@
 use crate::core;
 use mod_api::client::widgets::{TextField, WidgetId, Widgets};
 use mod_api::{
-    ClientHost, Flow, InputKeyEvent, KeyAction, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
-    ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
+    ClientHost, ConfigPath, Flow, InputKeyEvent, KeyAction, ScreenCharTypedPreEvent,
+    ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
     ScreenMouseDraggedPreEvent, ScreenRenderPostEvent,
 };
 use std::sync::{
@@ -22,6 +22,7 @@ const SEARCH_W: f32 = 204.0;
 const SEARCH_RESULT_LIMIT: usize = 8;
 const SEARCH_FIELD_Y: f32 = 39.0;
 const SEARCH_ROWS_Y: f32 = 62.0;
+const LAYOUT_FILE: &str = "gui-layout.txt";
 
 #[derive(Clone, Copy)]
 struct Window {
@@ -34,13 +35,14 @@ struct Window {
 
 struct Menu {
     width: f32,
+    height: f32,
     windows: Vec<Window>,
     search: Widgets,
     search_field: WidgetId,
 }
 
 impl Menu {
-    fn new(width: f32, host: &dyn ClientHost) -> Self {
+    fn new(width: f32, height: f32, host: &dyn ClientHost) -> Self {
         let categories = [
             core::Category::Combat,
             core::Category::Player,
@@ -49,6 +51,25 @@ impl Menu {
             core::Category::World,
             core::Category::Misc,
         ];
+        let saved_positions = load_layout(host);
+        let windows = categories
+            .into_iter()
+            .enumerate()
+            .map(|(i, category)| {
+                let default = [12.0 + (i % 3) as f32 * 162.0, 18.0 + (i / 3) as f32 * 150.0];
+                let [x, y] = saved_positions
+                    .iter()
+                    .find(|(saved_category, _)| *saved_category == category)
+                    .map_or(default, |(_, position)| *position);
+                Window {
+                    category,
+                    x: x.clamp(0.0, (width - WINDOW_W).max(0.0)),
+                    y: y.clamp(0.0, (height - 18.0).max(0.0)),
+                    dragging: false,
+                    drag_offset: [0.0, 0.0],
+                }
+            })
+            .collect();
         let mut search = Widgets::new();
         let search_field = search.add_text_field(TextField::new(
             [
@@ -66,19 +87,19 @@ impl Menu {
         search.set_focus(host, Some(search_field));
         Self {
             width,
-            windows: categories
-                .into_iter()
-                .enumerate()
-                .map(|(i, category)| Window {
-                    category,
-                    x: 12.0 + (i % 3) as f32 * 162.0,
-                    y: 18.0 + (i / 3) as f32 * 150.0,
-                    dragging: false,
-                    drag_offset: [0.0, 0.0],
-                })
-                .collect(),
+            height,
+            windows,
             search,
             search_field,
+        }
+    }
+
+    fn fit_to_screen(&mut self, width: f32, height: f32) {
+        self.width = width;
+        self.height = height;
+        for window in &mut self.windows {
+            window.x = window.x.clamp(0.0, (width - WINDOW_W).max(0.0));
+            window.y = window.y.clamp(0.0, (height - 18.0).max(0.0));
         }
     }
 
@@ -93,6 +114,95 @@ impl Menu {
             .map_or("", TextField::value);
         search_modules(query)
     }
+}
+
+fn category_key(category: core::Category) -> &'static str {
+    match category {
+        core::Category::Combat => "combat",
+        core::Category::Player => "player",
+        core::Category::Movement => "movement",
+        core::Category::Render => "render",
+        core::Category::World => "world",
+        core::Category::Misc => "misc",
+    }
+}
+
+fn parse_category(key: &str) -> Option<core::Category> {
+    match key {
+        "combat" => Some(core::Category::Combat),
+        "player" => Some(core::Category::Player),
+        "movement" => Some(core::Category::Movement),
+        "render" => Some(core::Category::Render),
+        "world" => Some(core::Category::World),
+        "misc" => Some(core::Category::Misc),
+        _ => None,
+    }
+}
+
+fn parse_layout(text: &str) -> Vec<(core::Category, [f32; 2])> {
+    let mut positions = Vec::new();
+    for line in text.lines() {
+        let Some((key, coords)) = line.split_once('=') else {
+            continue;
+        };
+        let Some(category) = parse_category(key.trim()) else {
+            continue;
+        };
+        let Some((x, y)) = coords.split_once(',') else {
+            continue;
+        };
+        let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>()) else {
+            continue;
+        };
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        if let Some((_, position)) = positions
+            .iter_mut()
+            .find(|(saved_category, _)| *saved_category == category)
+        {
+            *position = [x, y];
+        } else {
+            positions.push((category, [x, y]));
+        }
+    }
+    positions
+}
+
+fn serialize_layout(windows: &[Window]) -> String {
+    windows
+        .iter()
+        .map(|window| {
+            format!(
+                "{}={},{}\n",
+                category_key(window.category),
+                window.x,
+                window.y
+            )
+        })
+        .collect()
+}
+
+fn load_layout(host: &dyn ClientHost) -> Vec<(core::Category, [f32; 2])> {
+    let Ok(path) = ConfigPath::new(LAYOUT_FILE) else {
+        return Vec::new();
+    };
+    let Ok(bytes) = host.config_files().read(&path) else {
+        return Vec::new();
+    };
+    let Ok(text) = String::from_utf8(bytes) else {
+        return Vec::new();
+    };
+    parse_layout(&text)
+}
+
+fn save_layout(host: &dyn ClientHost, windows: &[Window]) {
+    let Ok(path) = ConfigPath::new(LAYOUT_FILE) else {
+        return;
+    };
+    let _ = host
+        .config_files()
+        .write(&path, serialize_layout(windows).as_bytes());
 }
 
 /// Returns the closest module titles, with the same deliberately permissive ranking used by
@@ -209,7 +319,8 @@ impl MenuState {
         if guard.as_ref().is_some_and(|m| m.width != width) {
             *guard = None;
         }
-        let menu = guard.get_or_insert_with(|| Menu::new(width, host));
+        let menu = guard.get_or_insert_with(|| Menu::new(width, height, host));
+        menu.fit_to_screen(width, height);
         event.draw.fill([0.0, 0.0, width, height], 0xB0101010);
         for window in &menu.windows {
             let modules: Vec<_> = core::MODULES
@@ -339,8 +450,12 @@ impl MenuState {
         }
         if let Some(menu) = self.menu.lock().unwrap().as_mut() {
             let _ = menu.search.mouse_released(event.button);
+            let moved = menu.windows.iter().any(|window| window.dragging);
             for window in &mut menu.windows {
                 window.dragging = false;
+            }
+            if moved {
+                save_layout(host, &menu.windows);
             }
         }
         Flow::Cancel
@@ -355,6 +470,8 @@ impl MenuState {
         let Some(menu) = guard.as_mut() else {
             return Flow::Continue;
         };
+        let max_x = (menu.width - WINDOW_W).max(0.0);
+        let max_y = (menu.height - 18.0).max(0.0);
         if menu
             .search
             .mouse_dragged(host, mouse, event.button)
@@ -364,8 +481,8 @@ impl MenuState {
         }
         for window in &mut menu.windows {
             if window.dragging {
-                window.x = mouse[0] - window.drag_offset[0];
-                window.y = mouse[1] - window.drag_offset[1];
+                window.x = (mouse[0] - window.drag_offset[0]).clamp(0.0, max_x);
+                window.y = (mouse[1] - window.drag_offset[1]).clamp(0.0, max_y);
                 return Flow::Cancel;
             }
         }
@@ -437,5 +554,42 @@ mod tests {
         assert_eq!(search_modules("spidr")[0].id, "spider");
         assert_eq!(search_modules("fast clmb")[0].id, "fast-climb");
         assert_eq!(search_modules("crosshair")[0].id, "no-crosshair");
+    }
+
+    #[test]
+    fn category_layout_round_trips() {
+        let windows = [
+            Window {
+                category: core::Category::Combat,
+                x: 17.5,
+                y: 24.0,
+                dragging: false,
+                drag_offset: [0.0, 0.0],
+            },
+            Window {
+                category: core::Category::Misc,
+                x: 511.0,
+                y: 208.25,
+                dragging: false,
+                drag_offset: [0.0, 0.0],
+            },
+        ];
+        assert_eq!(
+            parse_layout(&serialize_layout(&windows)),
+            vec![
+                (core::Category::Combat, [17.5, 24.0]),
+                (core::Category::Misc, [511.0, 208.25]),
+            ]
+        );
+    }
+
+    #[test]
+    fn malformed_layout_entries_are_ignored_and_last_valid_position_wins() {
+        assert_eq!(
+            parse_layout(
+                "bad\nunknown=1,2\ncombat=NaN,2\nplayer=no,2\ncombat=10,20\ncombat=30,40,50\ncombat=50,60\n"
+            ),
+            vec![(core::Category::Combat, [50.0, 60.0])]
+        );
     }
 }
