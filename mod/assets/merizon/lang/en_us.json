@@ -57,7 +57,7 @@
   "merizon.category.gui": "GUI",
 
   "merizon.setting.combat.aim_assist": "Aim Assist",
-  "merizon.tooltip.combat.aim_assist": "Smoothly turns toward a nearby living target inside the configured range and field of view. The server still validates attacks.",
+  "merizon.tooltip.combat.aim_assist": "Smoothly turns toward a visible living target inside the configured range and field of view. The server still validates attacks.",
   "merizon.setting.combat.aim_assist_range": "Target range",
   "merizon.tooltip.combat.aim_assist_range": "Maximum distance for a living target to be considered.",
   "merizon.setting.combat.aim_assist_fov": "Field of view",

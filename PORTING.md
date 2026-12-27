@@ -9,7 +9,7 @@ Fabric replacement.
 
 | Area | Merizon module | Horizon hook(s) | Notes |
 | --- | --- | --- | --- |
-| Combat | Aim Assist | `client_tick_post`, client entity/level reads | Smoothly turns toward the nearest living target within a configurable range and angular FOV; server-side attack checks remain authoritative |
+| Combat | Aim Assist | `client_tick_post`, client entity/level reads | Smoothly turns toward the nearest visible living target within a configurable range and angular FOV; server-side attack checks remain authoritative |
 | Combat | Trigger Bot | `client_tick_post`, `ClientHost::click_mapping`, `crosshair_living` | Queues an ordinary attack click only while a living target is under the crosshair and melee charge is ready |
 | Render | Zoom | `zoom` | Hold/toggle zoom, factor, smoothing, turn speed |
 | Render | Minimap | `minimap` | Native Horizon minimap settings; this is Horizon-native and not one of Meteor's 169 registrations |

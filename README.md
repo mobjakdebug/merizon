@@ -51,7 +51,7 @@ and that instance selected. This changes the instance to the resulting build on 
 - **Camera distance** — optional third-person camera distance override.
 - **Movement and player input** — simple AutoWalk, conditional AutoJump, Sprint,
   HighJump, Parkour, Spider, LiquidInteract, Rotation lock, AutoClicker, and FastUse.
-- **Combat** — Aim Assist smoothly tracks nearby living entities inside configured
+- **Combat** — Aim Assist smoothly tracks visible living entities inside configured
   range/FOV, and Trigger Bot queues regular attacks when a target is under the
   crosshair and the attack cooldown is ready.
 - **Freecam** — move and look around with the camera while local player movement

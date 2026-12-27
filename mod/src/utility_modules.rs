@@ -285,6 +285,9 @@ pub fn aim_assist(host: &mut dyn ClientHost) {
         .filter(|entity| host.client_living_snapshot(*entity).is_some())
         .filter_map(|entity| {
             let position = entity.eye_position(host)?;
+            if level.line_of_sight(host, eye, position) == Some(false) {
+                return None;
+            }
             let distance = ((position[0] - eye[0]).powi(2)
                 + (position[1] - eye[1]).powi(2)
                 + (position[2] - eye[2]).powi(2))

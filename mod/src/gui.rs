@@ -768,6 +768,10 @@ fn range_value_from_click(
     (min + ((value - min) / step).round() * step).clamp(min, max)
 }
 
+fn right_aligned_text_x(right: f32, padding: f32, text_width: f32) -> f32 {
+    right - padding - text_width.max(0.0)
+}
+
 fn activate_setting(
     host: &dyn ClientHost,
     spec: &SettingSpec,
@@ -1143,7 +1147,14 @@ impl MenuState {
                         .text(&label, [x + 8.0, row_y + 7.0], 0xFFE0E0E0, false);
                     event.draw.text(
                         &value,
-                        [x + panel_width - 8.0, row_y + 7.0],
+                        [
+                            right_aligned_text_x(
+                                x + panel_width,
+                                8.0,
+                                event.draw.text_width(&value),
+                            ),
+                            row_y + 7.0,
+                        ],
                         0xFFFFD15C,
                         false,
                     );
@@ -1833,5 +1844,6 @@ mod tests {
             range_value_from_click(0.0, 10.0, 1.0, 5.0, 50.0, 100.0),
             5.0
         );
+        assert_eq!(right_aligned_text_x(300.0, 8.0, 30.0), 262.0);
     }
 }
