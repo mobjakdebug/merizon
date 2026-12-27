@@ -51,10 +51,19 @@ and that instance selected. This changes the instance to the resulting build on 
 - **Camera distance** — optional third-person camera distance override.
 - **Movement and player input** — simple AutoWalk, conditional AutoJump, Sprint,
   HighJump, Parkour, Spider, LiquidInteract, Rotation lock, AutoClicker, and FastUse.
+- **Combat** — Aim Assist smoothly tracks nearby living entities inside configured
+  range/FOV, and Trigger Bot queues regular attacks when a target is under the
+  crosshair and the attack cooldown is ready.
+- **Freecam** — move and look around with the camera while local player movement
+  and mouse turns are suppressed.
 - **World/render controls** — client tick timer, client sky time and weather,
   and an option to remove night-vision flicker while the effect is active.
-- **Keybinds** — `C` zooms, `M` toggles the minimap (both rebindable in
-  Options > Controls under Merizon).
+- **Keybinds** — `C` zooms, `M` toggles the minimap, and every module has an
+  unbound toggle mapping. Rebind in Options > Controls under Merizon or open a
+  module's detail panel and click its keybind row.
+- **Module settings** — right-click any module in the GUI to open its settings.
+  Toggle settings switch on click, choice settings cycle (right-click reverses),
+  and range settings can be stepped or set by clicking along the row.
 - **Client commands** — `/merizon` and `/merizon help` show usage; the commands
   toggle or configure modules without opening the settings screen. `/merizon
   modules` lists the module catalog, and `/merizon module <id> on|off` toggles
@@ -65,8 +74,7 @@ and that instance selected. This changes the instance to the resulting build on 
 
 The module catalog in `mod/src/core.rs` is Merizon's core registry. It gives
 modules stable IDs, categories, metadata, and a single link to their persisted
-enabled setting. Horizon supplies hook dispatch and setting persistence; future
-Merizon menus and configuration tools will read this same registry.
+enabled setting. Horizon supplies hook dispatch and setting persistence.
 
 ## Build
 

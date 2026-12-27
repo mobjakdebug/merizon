@@ -17,11 +17,12 @@ pub mod zoom;
 
 use mod_api::{
     CameraDistanceEvent, CameraOverlayPreEvent, CameraPoseEvent, ClientClickInputEvent, ClientHost,
-    ClientTickPostEvent, CommandEvent, EntityOutlineEvent, ExtractBlockScreenEffectEvent, Flow,
-    GuiLayerPreEvent, Hooks, InputKeyEvent, LivingFallEvent, LivingJumpPowerEvent, LoopContext,
-    Minimap, MinimapEvent, MouseButtonPostEvent, MovementInputEvent, NightVisionScaleEvent,
-    PlaySoundEvent, PlayerTurnEvent, RegisterClientCommandsEvent, Registrar, RegistrationContext,
-    RenderFogEvent, RenderNameTagEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
+    ClientPacketSendEvent, ClientTickPostEvent, CommandEvent, EntityOutlineEvent,
+    ExtractBlockScreenEffectEvent, Flow, GuiLayerPreEvent, Hooks, InputKeyEvent, LivingFallEvent,
+    LivingJumpPowerEvent, LoopContext, Minimap, MinimapEvent, MouseButtonPostEvent,
+    MovementInputEvent, NightVisionScaleEvent, PlaySoundEvent, PlayerTurnEvent,
+    RegisterClientCommandsEvent, Registrar, RegistrationContext, RenderFogEvent,
+    RenderNameTagEvent, ScreenCharTypedPreEvent, ScreenKeyPressedPreEvent,
     ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
     ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
     SettingChangedEvent, SkyEnvironmentEvent, SubmitCustomGeometryEvent, Text,
@@ -55,6 +56,8 @@ pub struct Merizon {
     xray_enabled: std::sync::atomic::AtomicBool,
     reverse_step_input: std::sync::atomic::AtomicU8,
     block_selection: Mutex<Option<utility_modules::BlockSelectionTarget>>,
+    freecam: Mutex<utility_modules::FreecamState>,
+    trigger_armed: Mutex<bool>,
 }
 
 #[derive(Default)]
@@ -125,9 +128,14 @@ impl Hooks for Merizon {
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
         self.menu.tick(host);
+        utility_modules::freecam_tick(host, &self.freecam);
         utility_modules::load_fast_use_rules(host, &self.fast_use_rules);
         utility_modules::load_sound_blocker_rules(host, &self.sound_blocker_rules);
         utility_modules::rotation(host);
+        utility_modules::aim_assist(host);
+        if let Ok(mut armed) = self.trigger_armed.lock() {
+            utility_modules::trigger_bot(host, &mut armed);
+        }
         utility_modules::spider(host);
         utility_modules::fast_climb(host);
         let reverse_step_input = self
@@ -176,7 +184,7 @@ impl Hooks for Merizon {
         {
             host.set_local_player_velocity([x, 0.42, z]);
         }
-        if !host.is_key_down("key.keyboard.f3") {
+        if host.mod_screen().is_none() && !host.is_key_down("key.keyboard.f3") {
             handle_module_keybinds(
                 host,
                 ModuleKeyInput::Keyboard {
@@ -190,7 +198,7 @@ impl Hooks for Merizon {
     }
 
     fn mouse_button_post(&self, host: &mut dyn ClientHost, e: &mut MouseButtonPostEvent) {
-        if !host.is_key_down("key.keyboard.f3") {
+        if host.mod_screen().is_none() && !host.is_key_down("key.keyboard.f3") {
             handle_module_keybinds(
                 host,
                 ModuleKeyInput::Mouse {
@@ -343,7 +351,9 @@ impl Hooks for Merizon {
     }
 
     fn player_turn(&self, host: &dyn ClientHost, event: &mut PlayerTurnEvent) -> Flow {
-        utility_modules::no_rotate(host, event);
+        if !utility_modules::freecam_turn(host, event, &self.freecam) {
+            utility_modules::no_rotate(host, event);
+        }
         if event.cancelled {
             Flow::Cancel
         } else {
@@ -365,7 +375,26 @@ impl Hooks for Merizon {
     }
 
     fn camera_pose(&self, host: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
-        utility_modules::free_look(host, event);
+        if config::enabled(host, config::FREECAM_ENABLED) {
+            utility_modules::freecam_pose(host, event, &self.freecam);
+        } else {
+            utility_modules::free_look(host, event);
+        }
+    }
+
+    fn client_packet_send(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut ClientPacketSendEvent<'_>,
+    ) -> Flow {
+        if config::enabled(host, config::FREECAM_ENABLED)
+            && utility_modules::is_player_movement_packet(&event.packet.id.to_string())
+        {
+            event.cancelled = true;
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
     }
 
     fn render_name_tag(&self, host: &dyn ClientHost, event: &mut RenderNameTagEvent<'_>) {

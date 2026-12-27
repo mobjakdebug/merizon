@@ -111,6 +111,13 @@ pub const FAST_USE_ENABLED: &str = "player.fast_use";
 pub const FAST_USE_COOLDOWN: &str = "player.fast_use_cooldown";
 pub const FAST_USE_MODE: &str = "player.fast_use_mode";
 pub const FAST_USE_BLOCKS: &str = "player.fast_use_blocks";
+pub const AIM_ASSIST_ENABLED: &str = "combat.aim_assist";
+pub const AIM_ASSIST_RANGE: &str = "combat.aim_assist_range";
+pub const AIM_ASSIST_FOV: &str = "combat.aim_assist_fov";
+pub const AIM_ASSIST_SPEED: &str = "combat.aim_assist_speed";
+pub const TRIGGER_BOT_ENABLED: &str = "combat.trigger_bot";
+pub const FREECAM_ENABLED: &str = "render.freecam";
+pub const FREECAM_SPEED: &str = "render.freecam_speed";
 pub const FAST_USE_MODE_OPTIONS: [&str; 2] = [
     "merizon.setting.player.fast_use.all",
     "merizon.setting.player.fast_use.some",
@@ -406,6 +413,13 @@ pub fn setting_specs() -> Vec<SettingSpec> {
         .tooltip("merizon.tooltip.player.fast_use_mode"),
         toggle(FAST_USE_BLOCKS, false).tooltip("merizon.tooltip.player.fast_use_blocks"),
         range(FAST_USE_COOLDOWN, 0.0, 4.0, 1.0, 0.0),
+        toggle(AIM_ASSIST_ENABLED, false),
+        range(AIM_ASSIST_RANGE, 2.0, 8.0, 0.1, 4.5),
+        range(AIM_ASSIST_FOV, 1.0, 90.0, 1.0, 25.0),
+        range(AIM_ASSIST_SPEED, 0.05, 1.0, 0.05, 0.35),
+        toggle(TRIGGER_BOT_ENABLED, false),
+        toggle(FREECAM_ENABLED, false),
+        range(FREECAM_SPEED, 0.5, 20.0, 0.5, 6.0),
     ];
     specs.into()
 }
@@ -426,6 +440,10 @@ pub fn register(reg: &mut dyn Registrar) {
     for key in [FAST_USE_MODE, FAST_USE_BLOCKS, FAST_USE_COOLDOWN] {
         let _ = reg.categorize_setting(key, "merizon.category.player");
     }
+    for key in [AIM_ASSIST_RANGE, AIM_ASSIST_FOV, AIM_ASSIST_SPEED] {
+        let _ = reg.categorize_setting(key, "merizon.category.combat");
+    }
+    let _ = reg.categorize_setting(FREECAM_SPEED, "merizon.category.render");
     crate::core::register_categories(reg);
     let _ = reg.show_setting_when_choice(FAST_USE_BLOCKS, FAST_USE_MODE, SettingValue::Choice(1));
 

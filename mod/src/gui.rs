@@ -8,8 +8,8 @@ use mod_api::client::widgets::{Button, Outcome, TextField, WidgetId, Widgets};
 use mod_api::{
     ClientHost, ConfigPath, Flow, InputKeyEvent, KeyAction, ScreenCharTypedPreEvent,
     ScreenKeyPressedPreEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
-    ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, SettingSpec,
-    Text,
+    ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, SettingKind,
+    SettingSpec, Text,
 };
 use std::collections::BTreeSet;
 use std::sync::{
@@ -26,6 +26,8 @@ const SEARCH_FIELD_Y: f32 = 39.0;
 const SEARCH_ROWS_Y: f32 = 62.0;
 const LAYOUT_FILE: &str = "gui-layout.txt";
 const FAVORITES_FILE: &str = "favorites.txt";
+const DETAIL_W: f32 = 300.0;
+const DETAIL_ROW_H: f32 = 23.0;
 const CATEGORIES: [core::Category; 6] = [
     core::Category::Combat,
     core::Category::Player,
@@ -56,6 +58,9 @@ struct Menu {
     setting_specs: Vec<SettingSpec>,
     favorites: BTreeSet<String>,
     windows: Vec<Window>,
+    detail_module: Option<&'static str>,
+    detail_scroll: f32,
+    binding_capture: bool,
     search: Widgets,
     search_field: WidgetId,
     reset_button: WidgetId,
@@ -122,6 +127,9 @@ impl Menu {
             setting_specs: crate::config::setting_specs(),
             favorites: load_favorites(host),
             windows,
+            detail_module: None,
+            detail_scroll: 0.0,
+            binding_capture: false,
             search,
             search_field,
             reset_button,
@@ -681,20 +689,152 @@ fn search_panel_contains(menu: &Menu, host: &dyn ClientHost, mouse: [f32; 2]) ->
     mouse[0] >= x && mouse[0] < x + SEARCH_W && mouse[1] >= 18.0 && mouse[1] < 18.0 + height
 }
 
+fn detail_panel_rect(width: f32, height: f32) -> [f32; 4] {
+    let panel_width = DETAIL_W.min((width - 16.0).max(0.0));
+    [
+        ((width - panel_width) / 2.0).max(8.0),
+        24.0,
+        panel_width,
+        (height - 56.0).max(40.0),
+    ]
+}
+
+fn setting_display_value(host: &dyn ClientHost, spec: &SettingSpec) -> String {
+    match &spec.kind {
+        SettingKind::Toggle { default } => {
+            if host.setting_bool(&spec.key).unwrap_or(*default) {
+                "On".to_owned()
+            } else {
+                "Off".to_owned()
+            }
+        }
+        SettingKind::Choice { options, default } => {
+            let selected = host.setting_choice(&spec.key).unwrap_or(*default as u32) as usize;
+            options
+                .get(selected)
+                .and_then(|key| host.translate(key))
+                .unwrap_or_else(|| format!("{}", selected + 1))
+        }
+        SettingKind::Range { default, .. } => {
+            format!("{:.2}", host.setting_f64(&spec.key).unwrap_or(*default))
+        }
+        SettingKind::Color { default } => {
+            format!("#{:06X}", host.setting_color(&spec.key).unwrap_or(*default))
+        }
+        _ => "—".to_owned(),
+    }
+}
+
+fn setting_visible_for_module(host: &dyn ClientHost, key: &str) -> bool {
+    setting_is_visible_for_mode(
+        key,
+        crate::config::choice(host, crate::config::FAST_USE_MODE, 0),
+    )
+}
+
+fn setting_is_visible_for_mode(key: &str, fast_use_mode: u32) -> bool {
+    key != crate::config::FAST_USE_BLOCKS || fast_use_mode == 1
+}
+
+fn next_choice_index(current: usize, count: usize, reverse: bool) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    Some(if reverse {
+        (current % count + count - 1) % count
+    } else {
+        (current + 1) % count
+    })
+}
+
+fn range_value_from_click(
+    min: f64,
+    max: f64,
+    step: f64,
+    current: f64,
+    click_x: f32,
+    width: f32,
+) -> f64 {
+    let width = width.max(1.0);
+    let value = if click_x < width * 0.42 {
+        current - step
+    } else if click_x > width * 0.75 {
+        current + step
+    } else {
+        let ratio = (click_x / width).clamp(0.0, 1.0);
+        min + f64::from(ratio) * (max - min)
+    }
+    .clamp(min, max);
+    (min + ((value - min) / step).round() * step).clamp(min, max)
+}
+
+fn activate_setting(
+    host: &dyn ClientHost,
+    spec: &SettingSpec,
+    click_x: f32,
+    panel_width: f32,
+    button: i32,
+) {
+    match &spec.kind {
+        SettingKind::Toggle { default } => {
+            let value = host.setting_bool(&spec.key).unwrap_or(*default);
+            host.set_setting(ID, &spec.key, if value { "false" } else { "true" });
+        }
+        SettingKind::Choice { options, default } => {
+            if options.is_empty() {
+                return;
+            }
+            let current = host.setting_choice(&spec.key).unwrap_or(*default as u32) as usize;
+            if let Some(next) = next_choice_index(current, options.len(), button == 1) {
+                host.set_setting(ID, &spec.key, &next.to_string());
+            }
+        }
+        SettingKind::Range {
+            min,
+            max,
+            step,
+            default,
+        } => {
+            let current = host.setting_f64(&spec.key).unwrap_or(*default);
+            let value = range_value_from_click(*min, *max, *step, current, click_x, panel_width);
+            host.set_setting(ID, &spec.key, &value.to_string());
+        }
+        SettingKind::Color { .. } => {}
+        _ => {}
+    }
+}
+
 #[derive(Default)]
 pub struct MenuState {
     menu: Mutex<Option<Menu>>,
     close: AtomicBool,
-    settings: AtomicBool,
+    pending_binding: Mutex<Option<PendingBinding>>,
+}
+
+struct PendingBinding {
+    module_id: &'static str,
+    key: String,
+    modifiers: u32,
 }
 
 impl MenuState {
     pub fn tick(&self, host: &mut dyn ClientHost) {
+        if let Some(binding) = self
+            .pending_binding
+            .lock()
+            .ok()
+            .and_then(|mut pending| pending.take())
+            && let Some(id) = core::keybind_id(binding.module_id)
+            && host.set_keybind(ID, &id, &binding.key, binding.modifiers & 7)
+            && let Some(module) = core::get(binding.module_id)
+        {
+            let _ = host.chat_line(Text::literal(format!(
+                "Merizon {} keybind updated",
+                module.label
+            )));
+        }
         if self.close.swap(false, Ordering::Relaxed) {
             host.mod_screen_close(ID);
-        }
-        if self.settings.swap(false, Ordering::Relaxed) {
-            let _ = host.open_mod_settings(ID);
         }
     }
 
@@ -907,8 +1047,119 @@ impl MenuState {
             let mut lines = vec![Text::translate(module.description, Vec::new())];
             if favorite_button {
                 lines.push(Text::translate("merizon.gui.favorite.tooltip", Vec::new()));
+            } else {
+                lines.push(Text::translate(
+                    "merizon.gui.module_settings.tooltip",
+                    Vec::new(),
+                ));
             }
             let _ = event.draw.gui_tooltip(&lines, event.screen.mouse);
+        }
+
+        if let Some(module_id) = menu.detail_module
+            && let Some(module) = core::get(module_id)
+        {
+            let [x, y, panel_width, panel_height] = detail_panel_rect(width, height);
+            event
+                .draw
+                .fill([x, y, panel_width, panel_height], 0xF0181818);
+            event.draw.fill([x, y, panel_width, HEADER_H], 0xFF4A4A4A);
+            event
+                .draw
+                .text(module.label, [x + 7.0, y + 5.0], 0xFFFFFFFF, true);
+            event
+                .draw
+                .text("×", [x + panel_width - 17.0, y + 4.0], 0xFFFFFFFF, true);
+            let bind_id = core::keybind_id(module.id).unwrap_or_default();
+            let glyph = host
+                .mod_input_glyph(ID, &bind_id)
+                .map_or_else(|| "Unbound".to_owned(), |glyph| glyph.label().to_owned());
+            let bind_label = if menu.binding_capture {
+                host.translate("merizon.gui.binding.capture")
+                    .unwrap_or_else(|| "Press a key or mouse button (Esc cancels)".to_owned())
+            } else {
+                format!(
+                    "{}: {glyph}",
+                    host.translate("merizon.gui.binding")
+                        .unwrap_or_else(|| "Toggle key".to_owned())
+                )
+            };
+            event.draw.fill(
+                [
+                    x + 4.0,
+                    y + HEADER_H + 2.0,
+                    panel_width - 8.0,
+                    DETAIL_ROW_H - 2.0,
+                ],
+                if menu.binding_capture {
+                    0xFF66552A
+                } else {
+                    0xFF303030
+                },
+            );
+            event.draw.text(
+                &bind_label,
+                [x + 8.0, y + HEADER_H + 8.0],
+                0xFFE0E0E0,
+                false,
+            );
+            let rows_y = y + HEADER_H + DETAIL_ROW_H;
+            let rows_height = (panel_height - HEADER_H - DETAIL_ROW_H - 4.0).max(0.0);
+            let settings = menu
+                .setting_specs
+                .iter()
+                .filter(|spec| {
+                    core::setting_belongs_to_module(module.id, &spec.key)
+                        && setting_visible_for_module(host, &spec.key)
+                })
+                .collect::<Vec<_>>();
+            let max_scroll = (settings.len() as f32 * DETAIL_ROW_H - rows_height).max(0.0);
+            menu.detail_scroll = menu.detail_scroll.clamp(0.0, max_scroll);
+            if rows_height > 0.0
+                && event
+                    .draw
+                    .push_clip([x + 2.0, rows_y, panel_width - 4.0, rows_height])
+                    .is_ok()
+            {
+                for (index, spec) in settings.iter().enumerate() {
+                    let row_y = rows_y + index as f32 * DETAIL_ROW_H - menu.detail_scroll;
+                    if row_y + DETAIL_ROW_H <= rows_y || row_y >= rows_y + rows_height {
+                        continue;
+                    }
+                    let value = setting_display_value(host, spec);
+                    let label = host
+                        .translate(&spec.label)
+                        .unwrap_or_else(|| spec.key.clone());
+                    event.draw.fill(
+                        [x + 3.0, row_y, panel_width - 6.0, DETAIL_ROW_H - 1.0],
+                        if index % 2 == 0 {
+                            0xB02A2A2A
+                        } else {
+                            0xB0222222
+                        },
+                    );
+                    event
+                        .draw
+                        .text(&label, [x + 8.0, row_y + 7.0], 0xFFE0E0E0, false);
+                    event.draw.text(
+                        &value,
+                        [x + panel_width - 8.0, row_y + 7.0],
+                        0xFFFFD15C,
+                        false,
+                    );
+                }
+                let _ = event.draw.pop_clip();
+            }
+        }
+    }
+
+    fn queue_binding(&self, module_id: &'static str, key: String, modifiers: u32) {
+        if let Ok(mut pending) = self.pending_binding.lock() {
+            *pending = Some(PendingBinding {
+                module_id,
+                key,
+                modifiers,
+            });
         }
     }
 
@@ -925,6 +1176,61 @@ impl MenuState {
         let Some(menu) = guard.as_mut() else {
             return Flow::Continue;
         };
+        if menu.binding_capture {
+            if let Some(module_id) = menu.detail_module {
+                let key = match event.button {
+                    0 => "key.mouse.left".to_owned(),
+                    1 => "key.mouse.right".to_owned(),
+                    2 => "key.mouse.middle".to_owned(),
+                    button => format!("key.mouse.{button}"),
+                };
+                self.queue_binding(module_id, key, event.modifiers);
+            }
+            menu.binding_capture = false;
+            return Flow::Cancel;
+        }
+        if let Some(module_id) = menu.detail_module {
+            let [x, y, panel_width, panel_height] = detail_panel_rect(menu.width, menu.height);
+            if mouse[0] >= x
+                && mouse[0] < x + panel_width
+                && mouse[1] >= y
+                && mouse[1] < y + panel_height
+            {
+                if mouse[1] < y + HEADER_H && mouse[0] >= x + panel_width - 25.0 {
+                    menu.detail_module = None;
+                    menu.binding_capture = false;
+                    return Flow::Cancel;
+                }
+                if mouse[1] >= y + HEADER_H && mouse[1] < y + HEADER_H + DETAIL_ROW_H {
+                    if event.button == 0 {
+                        menu.binding_capture = true;
+                    }
+                    return Flow::Cancel;
+                }
+                let rows_y = y + HEADER_H + DETAIL_ROW_H;
+                if mouse[1] >= rows_y
+                    && mouse[1] < y + panel_height
+                    && let Some(module) = core::get(module_id)
+                {
+                    let settings = menu
+                        .setting_specs
+                        .iter()
+                        .filter(|spec| {
+                            core::setting_belongs_to_module(module.id, &spec.key)
+                                && setting_visible_for_module(host, &spec.key)
+                        })
+                        .collect::<Vec<_>>();
+                    let index = ((mouse[1] - rows_y + menu.detail_scroll) / DETAIL_ROW_H) as usize;
+                    if let Some(spec) = settings.get(index) {
+                        activate_setting(host, spec, mouse[0] - x, panel_width, event.button);
+                    }
+                }
+                return Flow::Cancel;
+            }
+            menu.detail_module = None;
+            menu.binding_capture = false;
+            return Flow::Cancel;
+        }
         let outcome = menu
             .search
             .mouse_pressed(host, mouse, event.button, event.modifiers);
@@ -948,7 +1254,10 @@ impl MenuState {
                                 !core::enabled(host, hit.module_id).unwrap_or(false),
                             );
                         }
-                        1 => self.settings.store(true, Ordering::Relaxed),
+                        1 => {
+                            menu.detail_module = Some(hit.module_id);
+                            menu.detail_scroll = 0.0;
+                        }
                         _ => {}
                     }
                 }
@@ -996,7 +1305,8 @@ impl MenuState {
                 } else if event.button == 0 {
                     core::set_enabled(host, id, !core::enabled(host, id).unwrap_or(false));
                 } else {
-                    self.settings.store(true, Ordering::Relaxed);
+                    menu.detail_module = Some(id);
+                    menu.detail_scroll = 0.0;
                 }
                 return Flow::Cancel;
             }
@@ -1066,6 +1376,32 @@ impl MenuState {
         let Some(menu) = guard.as_mut() else {
             return Flow::Continue;
         };
+        if menu.detail_module.is_some() {
+            let [x, y, panel_width, panel_height] = detail_panel_rect(menu.width, menu.height);
+            if mouse_x >= x && mouse_x < x + panel_width && mouse_y < y + panel_height {
+                if mouse_y >= y + HEADER_H + DETAIL_ROW_H {
+                    let count = menu
+                        .detail_module
+                        .and_then(core::get)
+                        .map(|module| {
+                            menu.setting_specs
+                                .iter()
+                                .filter(|spec| {
+                                    core::setting_belongs_to_module(module.id, &spec.key)
+                                        && setting_visible_for_module(host, &spec.key)
+                                })
+                                .count()
+                        })
+                        .unwrap_or(0);
+                    let rows_height = (panel_height - HEADER_H - DETAIL_ROW_H - 4.0).max(0.0);
+                    let max_scroll = (count as f32 * DETAIL_ROW_H - rows_height).max(0.0);
+                    menu.detail_scroll = (menu.detail_scroll
+                        - event.scroll[1] as f32 * DETAIL_ROW_H * 2.0)
+                        .clamp(0.0, max_scroll);
+                }
+                return Flow::Cancel;
+            }
+        }
         let body_heights = (0..menu.windows.len())
             .map(|index| window_body_height(&menu.windows, index, menu.window_width, menu.height))
             .collect::<Vec<_>>();
@@ -1096,6 +1432,25 @@ impl MenuState {
             return Flow::Continue;
         }
         if let Some(menu) = self.menu.lock().unwrap().as_mut() {
+            if menu.binding_capture {
+                if event.key == "key.keyboard.escape" {
+                    menu.binding_capture = false;
+                } else if let Some(module_id) = menu.detail_module {
+                    let key =
+                        if matches!(event.key, "key.keyboard.backspace" | "key.keyboard.delete") {
+                            "key.keyboard.unknown".to_owned()
+                        } else {
+                            event.key.to_owned()
+                        };
+                    self.queue_binding(module_id, key, event.modifiers);
+                    menu.binding_capture = false;
+                }
+                return Flow::Cancel;
+            }
+            if event.key == "key.keyboard.escape" && menu.detail_module.is_some() {
+                menu.detail_module = None;
+                return Flow::Cancel;
+            }
             if event.key == "key.keyboard.f" && event.modifiers & (2 | 8) != 0 {
                 menu.search.set_focus(host, Some(menu.search_field));
                 if let Some(field) = menu.search.text_field_mut(menu.search_field) {
@@ -1448,5 +1803,35 @@ mod tests {
         assert_eq!(window_body_height(&windows, 2, 150.0, 300.0), 42.0);
         assert_eq!(visible_module_row(18.0, 0.0, 120.0, 18.0, 119.0), Some(4));
         assert_eq!(visible_module_row(18.0, 0.0, 120.0, 18.0, 120.0), None);
+    }
+
+    #[test]
+    fn choice_rows_cycle_forward_and_backward_without_overflow() {
+        assert_eq!(next_choice_index(0, 3, false), Some(1));
+        assert_eq!(next_choice_index(2, 3, false), Some(0));
+        assert_eq!(next_choice_index(0, 3, true), Some(2));
+        assert_eq!(next_choice_index(2, 3, true), Some(1));
+        assert_eq!(next_choice_index(usize::MAX, 0, false), None);
+    }
+
+    #[test]
+    fn module_details_hide_conditional_settings_and_step_ranges() {
+        assert!(!setting_is_visible_for_mode(
+            crate::config::FAST_USE_BLOCKS,
+            0
+        ));
+        assert!(setting_is_visible_for_mode(
+            crate::config::FAST_USE_BLOCKS,
+            1
+        ));
+        assert_eq!(range_value_from_click(0.0, 10.0, 1.0, 5.0, 2.0, 100.0), 4.0);
+        assert_eq!(
+            range_value_from_click(0.0, 10.0, 1.0, 5.0, 80.0, 100.0),
+            6.0
+        );
+        assert_eq!(
+            range_value_from_click(0.0, 10.0, 1.0, 5.0, 50.0, 100.0),
+            5.0
+        );
     }
 }

@@ -2,6 +2,9 @@
   "merizon.setting.render.xray": "Xray",
   "merizon.tooltip.render.xray": "Hide terrain except the default vanilla ore list.",
   "merizon.key.category": "Merizon",
+  "merizon.key.toggle.aim-assist": "Toggle Aim Assist",
+  "merizon.key.toggle.trigger-bot": "Toggle Trigger Bot",
+  "merizon.key.toggle.freecam": "Toggle Freecam",
   "merizon.key.zoom": "Zoom",
   "merizon.key.minimap": "Toggle minimap",
   "merizon.key.toggle.xray": "Toggle Xray",
@@ -52,6 +55,22 @@
   "merizon.category.world": "World",
   "merizon.category.misc": "Misc",
   "merizon.category.gui": "GUI",
+
+  "merizon.setting.combat.aim_assist": "Aim Assist",
+  "merizon.tooltip.combat.aim_assist": "Smoothly turns toward a nearby living target inside the configured range and field of view. The server still validates attacks.",
+  "merizon.setting.combat.aim_assist_range": "Target range",
+  "merizon.tooltip.combat.aim_assist_range": "Maximum distance for a living target to be considered.",
+  "merizon.setting.combat.aim_assist_fov": "Field of view",
+  "merizon.tooltip.combat.aim_assist_fov": "Maximum angular distance from the current view to a target.",
+  "merizon.setting.combat.aim_assist_speed": "Turn speed",
+  "merizon.tooltip.combat.aim_assist_speed": "Fraction of the remaining angle to turn toward the chosen target each client tick.",
+  "merizon.setting.combat.trigger_bot": "Trigger Bot",
+  "merizon.tooltip.combat.trigger_bot": "Queues a normal attack click when the crosshair is on a living target and attack charge is ready.",
+
+  "merizon.setting.render.freecam": "Freecam",
+  "merizon.tooltip.render.freecam": "Move the view independently while suppressing player movement and mouse-look turns. This changes only the local camera.",
+  "merizon.setting.render.freecam_speed": "Freecam speed",
+  "merizon.tooltip.render.freecam_speed": "Camera movement speed in blocks per second.",
 
   "merizon.setting.zoom.enabled": "Zoom",
   "merizon.setting.zoom.enabled.tooltip": "Enable the Zoom module. Hold or toggle the Zoom key to zoom the field of view.",
@@ -217,5 +236,8 @@
   "merizon.gui.search.favorites": "Favorites",
   "merizon.gui.search.modules": "Modules",
   "merizon.gui.search.settings": "Settings",
-  "merizon.gui.favorite.tooltip": "Click the star to add or remove this module from Favorites."
+  "merizon.gui.favorite.tooltip": "Click the star to add or remove this module from Favorites.",
+  "merizon.gui.module_settings.tooltip": "Right-click to open this module's settings and keybind.",
+  "merizon.gui.binding": "Toggle key",
+  "merizon.gui.binding.capture": "Press a key or mouse button (Esc cancels)"
 }

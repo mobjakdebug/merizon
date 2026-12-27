@@ -44,6 +44,24 @@ pub struct Module {
 
 pub const MODULES: &[Module] = &[
     module(
+        "aim-assist",
+        "Aim Assist",
+        "combat.aim_assist",
+        "merizon.tooltip.combat.aim_assist",
+        Combat,
+        false,
+        false,
+    ),
+    module(
+        "trigger-bot",
+        "Trigger Bot",
+        "combat.trigger_bot",
+        "merizon.tooltip.combat.trigger_bot",
+        Combat,
+        false,
+        false,
+    ),
+    module(
         "xray",
         "Xray",
         crate::xray::ENABLED,
@@ -314,6 +332,15 @@ pub const MODULES: &[Module] = &[
         false,
     ),
     module(
+        "freecam",
+        "Freecam",
+        "render.freecam",
+        "merizon.tooltip.render.freecam",
+        Render,
+        true,
+        false,
+    ),
+    module(
         "name-protect",
         "Name Protect",
         "player.name_protect",
@@ -405,7 +432,7 @@ pub const MODULES: &[Module] = &[
     ),
 ];
 
-use Category::{Misc, Movement, Player, Render, World};
+use Category::{Combat, Misc, Movement, Player, Render, World};
 
 const fn module(
     id: &'static str,
@@ -454,6 +481,8 @@ pub fn register_key_mappings(registrar: &mut dyn Registrar) {
 /// Whether `key` is a setting that Meteor-style module search should group under `module_id`.
 pub fn setting_belongs_to_module(module_id: &str, key: &str) -> bool {
     let (prefixes, exact) = match module_id {
+        "aim-assist" => (&["combat.aim_assist"][..], &[][..]),
+        "trigger-bot" => (&[][..], &["combat.trigger_bot"][..]),
         "xray" => (&["render.xray"][..], &[][..]),
         "zoom" => (&["zoom."][..], &[][..]),
         "rotation" => (&["rotation."][..], &[][..]),
@@ -487,6 +516,7 @@ pub fn setting_belongs_to_module(module_id: &str, key: &str) -> bool {
         "esp" => (&["render.esp"][..], &[][..]),
         "hand-view" => (&["render.hand_view"][..], &[][..]),
         "free-look" => (&["render.free_look"][..], &[][..]),
+        "freecam" => (&["render.freecam"][..], &[][..]),
         "name-protect" => (&["player.name_protect"][..], &[][..]),
         "safe-walk" => (&["movement.safe_walk"][..], &[][..]),
         "break-delay" => (&["player.break_delay"][..], &[][..]),
@@ -605,7 +635,7 @@ mod tests {
     #[test]
     fn module_key_registrations_are_unbound_in_game_and_have_translations() {
         let translations = include_str!("../assets/merizon/lang/en_us.json");
-        assert_eq!(MODULES.len(), 40);
+        assert_eq!(MODULES.len(), 43);
         for module in MODULES {
             let registration = module_key_registration(module);
             assert_eq!(registration.id, keybind_id(module.id).unwrap());
@@ -622,14 +652,20 @@ mod tests {
             Some(Category::Movement)
         );
         assert!(get("zoom").is_some_and(|module| module.meteor));
+        assert!(get("freecam").is_some_and(|module| module.meteor));
+        assert!(get("aim-assist").is_some_and(|module| !module.meteor));
+        assert!(get("trigger-bot").is_some_and(|module| !module.meteor));
         assert!(get("minimap").is_some_and(|module| !module.meteor));
         assert!(get("unknown").is_none());
     }
 
     #[test]
-    fn catalog_contains_40_behavior_backed_entries() {
-        assert_eq!(MODULES.len(), 40);
+    fn catalog_contains_43_behavior_backed_entries() {
+        assert_eq!(MODULES.len(), 43);
         for id in [
+            "aim-assist",
+            "trigger-bot",
+            "freecam",
             "break-delay",
             "block-selection",
             "no-rotate",
@@ -667,6 +703,17 @@ mod tests {
         assert!(setting_belongs_to_module(
             "fast-use",
             crate::config::FAST_USE_BLOCKS
+        ));
+        for key in [
+            crate::config::AIM_ASSIST_RANGE,
+            crate::config::AIM_ASSIST_FOV,
+            crate::config::AIM_ASSIST_SPEED,
+        ] {
+            assert!(setting_belongs_to_module("aim-assist", key));
+        }
+        assert!(setting_belongs_to_module(
+            "freecam",
+            crate::config::FREECAM_SPEED
         ));
         for module in MODULES {
             assert!(specs.iter().any(|spec| {

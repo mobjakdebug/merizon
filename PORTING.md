@@ -9,6 +9,8 @@ Fabric replacement.
 
 | Area | Merizon module | Horizon hook(s) | Notes |
 | --- | --- | --- | --- |
+| Combat | Aim Assist | `client_tick_post`, client entity/level reads | Smoothly turns toward the nearest living target within a configurable range and angular FOV; server-side attack checks remain authoritative |
+| Combat | Trigger Bot | `client_tick_post`, `ClientHost::click_mapping`, `crosshair_living` | Queues an ordinary attack click only while a living target is under the crosshair and melee charge is ready |
 | Render | Zoom | `zoom` | Hold/toggle zoom, factor, smoothing, turn speed |
 | Render | Minimap | `minimap` | Native Horizon minimap settings; this is Horizon-native and not one of Meteor's 169 registrations |
 | Render | Clear fog | `render_fog` | Moves fog boundaries past the configured distance; Meteor's broader NoRender behavior is still missing |
@@ -28,28 +30,27 @@ Fabric replacement.
 | Render | TimeChanger | `sky_environment` | Changes client sky time only |
 | Render | WeatherChanger | `sky_environment` | Changes client sky rain/thunder only |
 | Render | Night vision no flicker | `night_vision_scale` | Removes night vision flicker while that effect is active; this is not fullbright |
+| Render | Freecam | `camera_pose`, `player_turn`, `movement_input`, `client_tick_post`, `client_packet_send` | Moves the rendered camera independently with the physical movement keys, captures mouse look, pins the local player and suppresses player movement packets while active |
 | UI | `/merizon` commands | `register_client_commands`, `command` | Status, toggles, zoom factor, module profiles, and paginated FastUse and Sound Blocker ID-list management |
-| Input | Keybinds | `register` key mappings, `client_tick_post` | Zoom and minimap toggles plus an unbound, Controls-configurable toggle mapping for each of the 40 catalog modules; modifier choices and bindings persist through Horizon's native keybind storage |
+| Input | Keybinds | `register` key mappings, `client_tick_post`, module detail panel | Zoom and minimap toggles plus an unbound mapping for every catalog module; key or mouse bindings can be edited in the module detail panel and persist through Horizon's native keybind storage |
 
 ## Core architecture
 
 `mod/src/core.rs` is the canonical catalog for Merizon modules. Each entry has a
 stable id, a Meteor-style category, and the Horizon setting that stores its
 enabled state. `/merizon modules` lists these entries and `/merizon module
-<id> on|off` changes their state. Hook dispatch and settings persistence remain
-provided by Horizon; the catalog is the shared foundation for future module
-menus and configuration management.
+<id> on|off` changes their state. Right-click a module in the GUI to open its
+settings and edit its keybind; setting rows toggle, cycle choices, or adjust
+ranges directly.
 
 ## Remaining coverage
 
 The upstream registry snapshot is in [`METEOR.md`](METEOR.md): 169 registrations
-at the recorded Meteor commit. Four complete source-backed implementations in
-the current 30-module tranche are HighJump, LiquidInteract, Parkour and Spider;
-partial and catalog-only entries do not count toward the tranche, leaving 26.
-The table above covers fourteen Meteor modules (AutoJump, AutoWalk, Parkour,
-HighJump, Spider, AutoClicker, FastUse, LiquidInteract, Sprint, Rotation, Timer,
-TimeChanger, WeatherChanger and Zoom) and several Horizon-native extras; the
-other 155 registered Meteor modules are not implemented. AutoJump's LowHop
+at the recorded Meteor commit. The table above covers fifteen Meteor module
+behaviors (AutoJump, AutoWalk, Parkour, HighJump, Spider, AutoClicker, FastUse,
+LiquidInteract, Sprint, Rotation, Timer, TimeChanger, WeatherChanger, Zoom and
+Freecam), two Merizon-original combat utilities, and several Horizon-native
+extras. Many upstream registrations remain unimplemented; AutoJump's LowHop
 variant and fullbright are also not implemented.
 The registry file includes two optional Baritone integrations; those require a
 separate pathing integration and are not present in Horizon's API.
@@ -79,10 +80,11 @@ implementations against Horizon's public mod API.
 
 ### Right Shift menu and Xray
 
-Right Shift opens Merizon's native module grid during play. The buttons show and
-change the same enabled values as Horizon settings and `/merizon module`.
-Right Shift and Escape close the menu. Category windows, per-module settings
-and profile management are still pending.
+Right Shift opens Merizon's native category windows during play. Left-click a
+module to toggle it; right-click to open its detail panel, where its settings
+and toggle key are editable. Click the keybind row and press a keyboard key or
+mouse button; Backspace clears the binding and Escape cancels capture. Escape
+closes the detail panel, then closes the menu.
 
 Xray uses Horizon's block visibility hook and refreshes terrain when toggled.
 It keeps Meteor's default 19 vanilla ore blocks and hides other attached block

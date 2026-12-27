@@ -2,7 +2,7 @@
 
 use mod_api::{
     BlockScreenEffect, CameraOverlay, CameraPoseEvent, ClickInput, ClientClickInputEvent,
-    ClientHost, ConfigFileError, ConfigPath, EntityOutlineEvent, GuiLayerPreEvent, Hand,
+    ClientHost, ConfigFileError, ConfigPath, EntityOutlineEvent, EntityRef, GuiLayerPreEvent, Hand,
     Identifier, ItemKey, LoopContext, MovementInputEvent, NightVisionScaleEvent, PlaySoundEvent,
     PlayerTurnEvent, RenderHandEvent, RenderNameTagEvent, SkyEnvironmentEvent, SoundSource,
     SubmitCustomGeometryEvent, TickTargetMillisEvent, WorldDepth, WorldLine, WorldQuad,
@@ -13,6 +13,18 @@ use std::sync::Mutex;
 use crate::config;
 
 pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
+    if config::enabled(host, config::FREECAM_ENABLED) {
+        event.forward = 0.0;
+        event.strafe = 0.0;
+        event.forward_key = false;
+        event.backward_key = false;
+        event.left_key = false;
+        event.right_key = false;
+        event.jump = false;
+        event.sneak = false;
+        event.sprint = false;
+        return;
+    }
     if config::enabled(host, config::SNEAK_ENABLED) {
         event.sneak = true;
     }
@@ -49,6 +61,287 @@ pub fn movement(host: &dyn ClientHost, event: &mut MovementInputEvent) {
     }
     // This hook can request a vanilla jump, preserving vanilla's jump physics.
     event.jump = true;
+}
+
+#[derive(Default)]
+pub struct FreecamState {
+    active: bool,
+    owner: Option<EntityRef>,
+    player_anchor: Option<[f64; 3]>,
+    position: Option<[f64; 3]>,
+    yaw: f32,
+    pitch: f32,
+    last_millis: u64,
+}
+
+pub fn freecam_turn(
+    host: &dyn ClientHost,
+    event: &mut PlayerTurnEvent,
+    state: &Mutex<FreecamState>,
+) -> bool {
+    if !config::enabled(host, config::FREECAM_ENABLED) {
+        return false;
+    }
+    let Some(owner) = host.local_player().map(|player| player.entity()) else {
+        return false;
+    };
+    let Ok(mut state) = state.lock() else {
+        return false;
+    };
+    if !state.active || state.owner != Some(owner) {
+        *state = FreecamState::default();
+        state.player_anchor = owner.position(host);
+        if let Some([yaw, pitch]) = host.local_rotation() {
+            state.yaw = yaw;
+            state.pitch = pitch;
+        }
+        state.owner = Some(owner);
+        state.active = true;
+    }
+    state.yaw += (event.xo * 0.15) as f32;
+    state.pitch = (state.pitch + (event.yo * 0.15) as f32).clamp(-90.0, 90.0);
+    event.cancelled = true;
+    true
+}
+
+pub fn freecam_pose(
+    host: &dyn ClientHost,
+    event: &mut CameraPoseEvent<'_>,
+    state: &Mutex<FreecamState>,
+) {
+    if !config::enabled(host, config::FREECAM_ENABLED) {
+        if let Ok(mut state) = state.lock() {
+            *state = FreecamState::default();
+        }
+        return;
+    }
+    let Some(owner) = host.local_player().map(|player| player.entity()) else {
+        if let Ok(mut state) = state.lock() {
+            *state = FreecamState::default();
+        }
+        return;
+    };
+    let Ok(mut state) = state.lock() else {
+        return;
+    };
+    if !state.active || state.owner != Some(owner) {
+        *state = FreecamState::default();
+        state.active = true;
+        state.owner = Some(owner);
+        state.player_anchor = owner.position(host);
+        state.position = Some(*event.position);
+        state.yaw = event.yaw;
+        state.pitch = event.pitch;
+        state.last_millis = host.millis();
+    }
+    if let Some(position) = state.position {
+        *event.position = position;
+    }
+    event.yaw = state.yaw;
+    event.pitch = state.pitch;
+}
+
+pub fn freecam_tick(host: &mut dyn ClientHost, state: &Mutex<FreecamState>) {
+    if !config::enabled(host, config::FREECAM_ENABLED) || host.is_paused() {
+        if !config::enabled(host, config::FREECAM_ENABLED)
+            && let Ok(mut state) = state.lock()
+        {
+            *state = FreecamState::default();
+        }
+        return;
+    }
+    let Some(owner) = host.local_player().map(|player| player.entity()) else {
+        if let Ok(mut state) = state.lock() {
+            *state = FreecamState::default();
+        }
+        return;
+    };
+    let Ok(mut state) = state.lock() else {
+        return;
+    };
+    if !state.active || state.owner != Some(owner) {
+        *state = FreecamState::default();
+        state.owner = Some(owner);
+        state.player_anchor = owner.position(host);
+        state.active = true;
+        if let Some([yaw, pitch]) = host.local_rotation() {
+            state.yaw = yaw;
+            state.pitch = pitch;
+        }
+    }
+    if state.position.is_none() {
+        if let Some(position) = host.camera().map(|camera| camera.position) {
+            state.position = Some(position);
+        } else {
+            return;
+        }
+        state.last_millis = host.millis();
+        return;
+    }
+    let now = host.millis();
+    let elapsed = now.saturating_sub(state.last_millis).min(100) as f64 / 1000.0;
+    state.last_millis = now;
+    if let Some(anchor) = state.player_anchor {
+        let _ = host.set_local_player_position(anchor);
+        host.set_local_player_velocity([0.0; 3]);
+        host.set_local_player_on_ground(true);
+    }
+    let is_down = |mapping| {
+        host.mapping_physical_down(mapping)
+            .ok()
+            .flatten()
+            .unwrap_or(false) as i8
+    };
+    let movement = freecam_delta(
+        is_down("key.forward") - is_down("key.back"),
+        is_down("key.right") - is_down("key.left"),
+        is_down("key.jump") - is_down("key.sneak"),
+        state.yaw,
+        state.pitch,
+        config::number(host, config::FREECAM_SPEED, 6.0).clamp(0.5, 20.0),
+        elapsed,
+    );
+    if let Some(position) = state.position.as_mut() {
+        for axis in 0..3 {
+            position[axis] += movement[axis];
+        }
+    }
+}
+
+fn freecam_delta(
+    forward: i8,
+    strafe: i8,
+    vertical: i8,
+    yaw: f32,
+    pitch: f32,
+    speed: f64,
+    seconds: f64,
+) -> [f64; 3] {
+    if forward == 0 && strafe == 0 && vertical == 0 {
+        return [0.0; 3];
+    }
+    let yaw = f64::from(yaw).to_radians();
+    let pitch = f64::from(pitch).to_radians();
+    let forward_vector = [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ];
+    let right_vector = [yaw.cos(), 0.0, yaw.sin()];
+    let mut movement = [
+        f64::from(forward) * forward_vector[0] + f64::from(strafe) * right_vector[0],
+        f64::from(forward) * forward_vector[1] + f64::from(vertical),
+        f64::from(forward) * forward_vector[2] + f64::from(strafe) * right_vector[2],
+    ];
+    let length = movement
+        .iter()
+        .map(|value| value * value)
+        .sum::<f64>()
+        .sqrt();
+    if length > 0.0 {
+        for component in &mut movement {
+            *component *= speed * seconds / length;
+        }
+    }
+    movement
+}
+
+pub fn is_player_movement_packet(packet_id: &str) -> bool {
+    packet_id.starts_with("minecraft:move_player_")
+}
+
+pub fn aim_assist(host: &mut dyn ClientHost) {
+    if !config::enabled(host, config::AIM_ASSIST_ENABLED)
+        || config::enabled(host, config::FREECAM_ENABLED)
+    {
+        return;
+    }
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let local = player.entity();
+    let Some(level) = local.level(host) else {
+        return;
+    };
+    let Some(eye) = local.eye_position(host) else {
+        return;
+    };
+    let range = config::number(host, config::AIM_ASSIST_RANGE, 4.5).clamp(2.0, 8.0);
+    let Some(candidates) = level.entities_in(
+        host,
+        [eye[0] - range, eye[1] - range, eye[2] - range],
+        [eye[0] + range, eye[1] + range, eye[2] + range],
+    ) else {
+        return;
+    };
+    let Some([current_yaw, current_pitch]) = host.local_rotation() else {
+        return;
+    };
+    let fov = config::number(host, config::AIM_ASSIST_FOV, 25.0).clamp(1.0, 90.0);
+    let target = candidates
+        .into_iter()
+        .filter(|entity| *entity != local)
+        .filter(|entity| entity.is_alive(host) == Some(true))
+        .filter(|entity| host.client_living_snapshot(*entity).is_some())
+        .filter_map(|entity| {
+            let position = entity.eye_position(host)?;
+            let distance = ((position[0] - eye[0]).powi(2)
+                + (position[1] - eye[1]).powi(2)
+                + (position[2] - eye[2]).powi(2))
+            .sqrt();
+            if distance > range {
+                return None;
+            }
+            let [yaw, pitch] = aim_angles(eye, position)?;
+            let yaw_delta = wrap_degrees(yaw - current_yaw);
+            let pitch_delta = pitch - current_pitch;
+            let angular_distance = f64::from(yaw_delta).hypot(f64::from(pitch_delta));
+            (angular_distance <= fov).then_some((angular_distance, yaw_delta, pitch_delta))
+        })
+        .min_by(|left, right| left.0.total_cmp(&right.0));
+    let Some((_, yaw_delta, pitch_delta)) = target else {
+        return;
+    };
+    let speed = config::number(host, config::AIM_ASSIST_SPEED, 0.35).clamp(0.05, 1.0) as f32;
+    let yaw = current_yaw + yaw_delta * speed;
+    let pitch = (current_pitch + pitch_delta * speed).clamp(-90.0, 90.0);
+    let _ = host.set_local_rotation(yaw, pitch);
+    let _ = host.set_local_head_yaw(yaw);
+}
+
+fn aim_angles(from: [f64; 3], to: [f64; 3]) -> Option<[f32; 2]> {
+    let [x, y, z] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    let horizontal = x.hypot(z);
+    if !horizontal.is_finite() || !y.is_finite() || (horizontal == 0.0 && y == 0.0) {
+        return None;
+    }
+    Some([
+        (-x).atan2(z).to_degrees() as f32,
+        -y.atan2(horizontal).to_degrees() as f32,
+    ])
+}
+
+fn wrap_degrees(value: f32) -> f32 {
+    (value + 180.0).rem_euclid(360.0) - 180.0
+}
+
+pub fn trigger_bot(host: &mut dyn ClientHost, armed: &mut bool) {
+    if !config::enabled(host, config::TRIGGER_BOT_ENABLED)
+        || config::enabled(host, config::FREECAM_ENABLED)
+    {
+        *armed = true;
+        return;
+    }
+    let charged = host
+        .local_attack_strength_scale(1.0)
+        .is_some_and(|strength| strength >= 0.99);
+    if !charged || !host.crosshair_living() {
+        *armed = true;
+        return;
+    }
+    if *armed && host.click_mapping("key.attack").is_ok() {
+        *armed = false;
+    }
 }
 
 fn safe_walk(host: &dyn ClientHost, event: &mut MovementInputEvent) {
@@ -880,9 +1173,10 @@ pub fn auto_clicker(
 #[cfg(test)]
 mod tests {
     use super::{
-        block_shape_geometry, collision_intersects, fast_use_applies, has_support_from,
-        parse_item_ids, parse_sound_ids, serialize_ids, should_spider_climb, sound_blocker_matches,
-        sound_id_is_blocked,
+        aim_angles, block_shape_geometry, collision_intersects, fast_use_applies, freecam_delta,
+        has_support_from, is_player_movement_packet, parse_item_ids, parse_sound_ids,
+        serialize_ids, should_spider_climb, sound_blocker_matches, sound_id_is_blocked,
+        wrap_degrees,
     };
     use std::collections::BTreeSet;
 
@@ -901,6 +1195,33 @@ mod tests {
         assert!(should_spider_climb(0.199));
         assert!(!should_spider_climb(0.2));
         assert!(!should_spider_climb(0.3));
+    }
+
+    #[test]
+    fn aim_angles_follow_minecraft_yaw_and_pitch_conventions() {
+        assert_eq!(aim_angles([0.0; 3], [0.0, 0.0, 1.0]), Some([0.0, 0.0]));
+        assert_eq!(aim_angles([0.0; 3], [1.0, 0.0, 0.0]), Some([-90.0, 0.0]));
+        assert_eq!(aim_angles([0.0; 3], [0.0, 1.0, 0.0]), Some([0.0, -90.0]));
+        assert_eq!(wrap_degrees(181.0), -179.0);
+        assert_eq!(wrap_degrees(-181.0), 179.0);
+    }
+
+    #[test]
+    fn freecam_movement_is_normalized_and_uses_look_direction() {
+        assert_eq!(freecam_delta(1, 0, 0, 0.0, 0.0, 6.0, 0.5), [0.0, 0.0, 3.0]);
+        assert_eq!(freecam_delta(0, 1, 0, 0.0, 0.0, 6.0, 0.5), [3.0, 0.0, 0.0]);
+        assert_eq!(freecam_delta(0, 0, 1, 0.0, 0.0, 6.0, 0.5), [0.0, 3.0, 0.0]);
+        let diagonal = freecam_delta(1, 1, 0, 0.0, 0.0, 6.0, 0.5);
+        assert!((diagonal[0].hypot(diagonal[2]) - 3.0).abs() < 1e-9);
+        assert_eq!(freecam_delta(0, 0, 0, 0.0, 0.0, 6.0, 0.5), [0.0; 3]);
+    }
+
+    #[test]
+    fn freecam_filters_only_player_movement_packets() {
+        assert!(is_player_movement_packet("minecraft:move_player_pos"));
+        assert!(is_player_movement_packet("minecraft:move_player_rot"));
+        assert!(!is_player_movement_packet("minecraft:player_command"));
+        assert!(!is_player_movement_packet("minecraft:client_tick_end"));
     }
 
     #[test]
