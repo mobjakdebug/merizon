@@ -101,7 +101,6 @@ cd ..
 rustup component add rust-src
 rustup target add wasm32-unknown-unknown
 python3 tools/build_wasm.py horizon/target/debug/cargo-horizon-mod
-python3 tools/verify_packages.py horizon/target/debug/cargo-horizon-mod
 ```
 
 The packaged mod is written to `mod/target/horizon-mod/merizon.hmod`. If you
