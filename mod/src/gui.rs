@@ -772,6 +772,10 @@ fn right_aligned_text_x(right: f32, padding: f32, text_width: f32) -> f32 {
     right - padding - text_width.max(0.0)
 }
 
+fn binding_modifier_bits(modifiers: u32) -> u32 {
+    modifiers & 0b1111
+}
+
 fn activate_setting(
     host: &dyn ClientHost,
     spec: &SettingSpec,
@@ -829,7 +833,12 @@ impl MenuState {
             .ok()
             .and_then(|mut pending| pending.take())
             && let Some(id) = core::keybind_id(binding.module_id)
-            && host.set_keybind(ID, &id, &binding.key, binding.modifiers & 7)
+            && host.set_keybind(
+                ID,
+                &id,
+                &binding.key,
+                binding_modifier_bits(binding.modifiers),
+            )
             && let Some(module) = core::get(binding.module_id)
         {
             let _ = host.chat_line(Text::literal(format!(
@@ -1845,5 +1854,7 @@ mod tests {
             5.0
         );
         assert_eq!(right_aligned_text_x(300.0, 8.0, 30.0), 262.0);
+        assert_eq!(binding_modifier_bits(0b1111), 0b1111);
+        assert_eq!(binding_modifier_bits(u32::MAX), 0b1111);
     }
 }
