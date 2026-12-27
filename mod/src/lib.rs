@@ -57,7 +57,7 @@ pub struct Merizon {
     reverse_step_input: std::sync::atomic::AtomicU8,
     block_selection: Mutex<Option<utility_modules::BlockSelectionTarget>>,
     freecam: Mutex<utility_modules::FreecamState>,
-    trigger_armed: Mutex<bool>,
+    trigger_bot: Mutex<utility_modules::TriggerBotState>,
 }
 
 #[derive(Default)]
@@ -133,8 +133,8 @@ impl Hooks for Merizon {
         utility_modules::load_sound_blocker_rules(host, &self.sound_blocker_rules);
         utility_modules::rotation(host);
         utility_modules::aim_assist(host);
-        if let Ok(mut armed) = self.trigger_armed.lock() {
-            utility_modules::trigger_bot(host, &mut armed);
+        if let Ok(mut state) = self.trigger_bot.lock() {
+            state.tick(host);
         }
         utility_modules::spider(host);
         utility_modules::fast_climb(host);

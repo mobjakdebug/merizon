@@ -347,6 +347,23 @@ pub fn trigger_bot(host: &mut dyn ClientHost, armed: &mut bool) {
     }
 }
 
+#[derive(Debug)]
+pub struct TriggerBotState {
+    armed: bool,
+}
+
+impl Default for TriggerBotState {
+    fn default() -> Self {
+        Self { armed: true }
+    }
+}
+
+impl TriggerBotState {
+    pub fn tick(&mut self, host: &mut dyn ClientHost) {
+        trigger_bot(host, &mut self.armed);
+    }
+}
+
 fn safe_walk(host: &dyn ClientHost, event: &mut MovementInputEvent) {
     if !config::enabled(host, config::SAFE_WALK_ENABLED)
         || !host.local_is_on_ground()
@@ -1176,10 +1193,10 @@ pub fn auto_clicker(
 #[cfg(test)]
 mod tests {
     use super::{
-        aim_angles, block_shape_geometry, collision_intersects, fast_use_applies, freecam_delta,
-        has_support_from, is_player_movement_packet, parse_item_ids, parse_sound_ids,
-        serialize_ids, should_spider_climb, sound_blocker_matches, sound_id_is_blocked,
-        wrap_degrees,
+        TriggerBotState, aim_angles, block_shape_geometry, collision_intersects, fast_use_applies,
+        freecam_delta, has_support_from, is_player_movement_packet, parse_item_ids,
+        parse_sound_ids, serialize_ids, should_spider_climb, sound_blocker_matches,
+        sound_id_is_blocked, wrap_degrees,
     };
     use std::collections::BTreeSet;
 
@@ -1225,6 +1242,11 @@ mod tests {
         assert!(is_player_movement_packet("minecraft:move_player_rot"));
         assert!(!is_player_movement_packet("minecraft:player_command"));
         assert!(!is_player_movement_packet("minecraft:client_tick_end"));
+    }
+
+    #[test]
+    fn trigger_bot_starts_armed() {
+        assert!(TriggerBotState::default().armed);
     }
 
     #[test]
